@@ -10,7 +10,13 @@ Hra o oblékání a zařizování domova. Zatím je ve fázi výběru grafickéh
 4. **Odměna.** Mince, hvězdy a nové oblečení.
 5. **Domov.** Za mince se zařizuje místnost po místnosti. U každého kusu nábytku je na výběr z několika variant.
 
-## Grafické styly na výběr
+## Aktuální směr
+
+Nejlíp dopadl styl 2, Domeček pro panenky (8,5/10, výhrada byla k obličejům). Obličeje jsou přepracované ve čtyřech variantách a obývák přebírá pohled ze stylu 3.
+
+![Domeček s novými obličeji](koncepty/domecek-nove-obliceje.jpg)
+
+## Všech šest původních stylů
 
 Každý styl má tři obrazovky: šatník, výsledky a domov.
 

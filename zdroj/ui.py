@@ -116,4 +116,44 @@ renderVals() {{ return {{}}; }}
 </body>
 </html>
 ''')
-json.dump(dict(v=3,createdOnFiles=dict(v=1,at='2026-12-30T15:45:00Z'),title='Oblékací hra: 6 grafických stylů',launch=dict(view='canvas'),pages=[],boards=boards,order=order,notes=notes,designSystems=[]),open('site/project/canvas.json','w'),ensure_ascii=False,indent=1)
+# KOLO2
+for f in boards: boards[f]['page']='kolo1'
+for k in notes: notes[k]['page']='kolo1'
+S[2]=dict(S[2],names=['Ty','Nela','Sofie']); s=S[2]
+def page(f,t,body,x,y,w=1440,hh=900):
+    boards[f]=dict(x=x,y=y,w=w,h=hh,title=t,page='kolo2'); order.append(f)
+    open('site/project/'+f,'w').write(f"""<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<title>{t}</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family={s['css']}&amp;display=swap">
+<style>
+body{{margin:0}}
+</style>
+</helmet>
+{body}
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{{"$preview":{{"width":{w},"height":{hh}}}}}'>
+class Component extends DCLogic {{
+renderVals() {{ return {{}}; }}
+}}
+</script>
+</body>
+</html>
+""")
+FC=[('A','Jemný','jemny','Menší hlava, decentní oči'),('B','Velké oči','oci','Barevné oči a řasy'),('C','Knoflík','knoflik','Jednoduché tečky'),('D','Úsměv','usmev','Tmavé oči, otevřená pusa')]
+cards=''.join(f'<div style="display: flex; flex-direction: column; gap: 16px"><img src="{im(f"f_{k}.webp")}" alt="Obličej {a}: {t}" style="width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 32px"><div style="display: flex; flex-direction: column; gap: 2px; padding: 0 8px"><h2 style="margin: 0; font-size: 34px; line-height: 1.15; font-weight: 700">{a}. {t}</h2><span style="font-size: 21px; color: {s["mut"]}">{d}</span></div></div>' for a,t,k,d in FC)
+page('Obliceje.dc.html','Obličeje na výběr',f'<div style="width: 2240px; height: 800px; box-sizing: border-box; padding: 48px 56px; background: #fffdfb; color: {s["ink"]}; font-family: \'Baloo 2\', sans-serif; display: flex; flex-direction: column; gap: 24px"><h1 style="margin: 0; font-size: 48px; line-height: 1.1; font-weight: 800">Který obličej?</h1><div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px">{cards}</div></div>',0,0,2240,800)
+for k,w in enumerate(('dress','vote','home')):
+    page(f'Kolo2-{WN[w][0]}.dc.html',f'Domeček, nová verze: {WN[w][1]}',f"""<div style="position: relative; width: 1440px; height: 900px; overflow: hidden; font-family: 'Baloo 2', sans-serif; color: {s['ink']}">
+<img src="{im(f'v2_{w}.webp')}" alt="{WN[w][1]} v nové verzi stylu Domeček" style="position: absolute; inset: 0; width: 1440px; height: 900px; object-fit: cover">
+{dict(dress=dress,vote=vote,home=home)[w](2)}
+</div>""",k*1520,1220)
+notes['k2']=dict(x=0,y=-290,text='Domeček: nové obličeje',kind='title1',maxW=2240,page='kolo2')
+json.dump(dict(v=3,createdOnFiles=dict(v=1,at='2026-12-30T15:45:00Z'),title='Oblékací hra: 6 grafických stylů',launch=dict(view='canvas',page='kolo2'),pages=[dict(id='kolo2',name='Domeček, nová verze'),dict(id='kolo1',name='Všech 6 stylů')],boards=boards,order=order,notes=notes,designSystems=[]),open('site/project/canvas.json','w'),ensure_ascii=False,indent=1)

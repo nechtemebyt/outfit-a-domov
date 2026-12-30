@@ -178,7 +178,8 @@ def garment(h,mat,keep,cuts=(),off=.008,smooth=3,thick=.004,groups=('helper-tigh
     if thick: s=o.modifiers.new('so','SOLIDIFY'); s.thickness=thick; s.offset=1
     s=o.modifiers.new('ss','SUBSURF'); s.levels=s.render_levels=sub; return o
 class Girl:
-    def __init__(g,skin='#e9ae8a',hair='#5a3626',eye='#4b7f8f',lip='#c9626a',head=1.15,legs=1.0,pose='stand',morph=None,eyes=1.0,blush=.35,brow=None,warp=None):
+    def __init__(g,skin='#e9ae8a',hair='#5a3626',eye='#4b7f8f',lip='#c9626a',head=1.15,legs=1.0,pose='stand',morph=None,eyes=1.0,blush=.35,brow=None,warp=None,face=None):
+        g.face=face
         m=dict(MORPHS); m['eyes/l-eye-scale-incr']=m['eyes/r-eye-scale-incr']=.9*eyes; m.update(morph or {})
         if S['style']=='toon': m['expression/units/caucasian/mouth-corner-puller']=.4
         if head>1.4: m.update({'nose/nose-scale-horiz-decr':.9,'nose/nose-scale-vert-decr':.9,'nose/nose-volume-decr':.8,'nose/nose-scale-depth-decr':.7,'head/head-round':.3,'chin/chin-height-decr':.6,'mouth/mouth-scale-horiz-decr':.25,'mouth/mouth-scale-horiz-incr':0,'mouth/mouth-trans-up':.2})
@@ -208,11 +209,12 @@ class Girl:
     def Hd(g): return Matrix.Translation((0,0,g.h.off))@g.h.G['head']
     def body(g):
         h=g.h
+        if g.face: g.hide.append(lambda c:c.z>.605 or (c.z>.535 and c.y<-.05) or (c.z>.56 and c.y<-.02 and abs(c.x)>.035))
         def keep(c): return not any(f(c) for f in g.hide)
         fs=[f for f in h.F['body'] if keep(Vector(h.V[f].mean(0)))]; ids=sorted({a for f in fs for a in f}); mp={a:i for i,a in enumerate(ids)}
         o=mesh(h.P[ids],[[mp[a] for a in f] for f in fs],M(g.skin,'skin'),name='body')
         c=np.tile(np.array(lin(g.skin)),(len(ids),1)); V=h.V[ids]
-        lm=np.linalg.norm(tgt('mouth/mouth-upperlip-volume-incr')[ids],axis=1)+np.linalg.norm(tgt('mouth/mouth-lowerlip-volume-incr')[ids],axis=1); lm=np.clip(lm/lm.max()*3.2-.45,0,1)[:,None]
+        lm=np.linalg.norm(tgt('mouth/mouth-upperlip-volume-incr')[ids],axis=1)+np.linalg.norm(tgt('mouth/mouth-lowerlip-volume-incr')[ids],axis=1); lm=np.clip(lm/max(lm.max(),1e-3)*3.2-.45,0,1)[:,None]
         ec=[np.mean(h.V[sorted({a for f in h.F[f'helper-{s}-eye'] for a in f})],0) for s in 'lr']
         for e in ec:
             q=e+np.array([.012*np.sign(e[0]),-.0,-.034]); d=np.linalg.norm((V-q)*[1,.6,1.25],axis=1); w=np.exp(-(d/.02)**2)[:,None]*g.blush; c=c*(1-w)+w*np.array(lin('#e8706c'))
@@ -221,6 +223,7 @@ class Girl:
         a=o.data.color_attributes.new('tint','FLOAT_COLOR','POINT'); a.data.foreach_set('color',np.c_[c,np.ones(len(c))].ravel())
         vg=o.vertex_groups.new(name='ik'); fz=(V[:,1]<-.045)&(V[:,2]>.585); vg.add([int(i) for i in np.where(~fz)[0]],1,'REPLACE'); vg.add([int(i) for i in np.where(fz)[0]],.0,'REPLACE')
         s=o.modifiers.new('s','SUBSURF'); s.levels=s.render_levels=2
+        if g.face: return g.newface()
         H=g.Hd(); 
         for e,sd in zip(ec,'lr'):
             r=np.linalg.norm(h.V[sorted({a for f in h.F[f'helper-{sd}-eye'] for a in f})]-e,axis=1).max()*.985
@@ -246,9 +249,57 @@ class Girl:
                 x=e[0]+sgn*(-.017+.041*t); z=e[2]+.0215*(1+(h.head>1.4)*.55)+.0075*math.sin(t*2.3)-.006*max(0,t-.7)/.3; hit=bv.ray_cast(Vector((x,-1,z)),Vector((0,1,0)))[0]; pts.append(H@(hit+Vector((0,-.0008,0))))
             tube(pts,.0031,bc,lambda t:[.6,1,1,.85,.5,.15][round(t*5)]*(1.35 if h.head>1.4 else 1.1),noink=True)
         g.bv=bv; return g
+    def newface(g):
+        h=g.h; H=g.Hd(); V=h.V[h._body]; hd=V[V[:,2]>.70]; top=hd[:,2].max(); k=g.face
+        P={'oci':dict(w=1.24,chin=.142,e=(.0175,.0225),ex=.040,ez=-.032,kind='iris',lash=1,mouth=(.013,.0065),nose=.0055,brow=.0026),
+           'knoflik':dict(w=1.30,chin=.134,e=(.0090,.0125),ex=.041,ez=-.038,kind='dot',lash=0,mouth=(.012,.007),nose=.0065,brow=.0022),
+           'jemny':dict(w=1.17,chin=.150,e=(.0155,.0165),ex=.0365,ez=-.031,kind='iris',lash=1,mouth=(.015,.0055),nose=.0062,brow=.0026),
+           'usmev':dict(w=1.28,chin=.136,e=(.0145,.0190),ex=.042,ez=-.036,kind='dot',lash=1,mouth=(.015,.011),nose=.0055,brow=.0026,open=1)}[k]
+        cy=(hd[:,1].max()+hd[:,1].min())/2+.004; cz=top-.098; rx=hd[:,0].max()*P['w']; ry=.094; n=72; v=[];q=[]
+        for i in range(n//2+1):
+            a=-math.pi/2+math.pi*i/(n//2); s=math.sin(a); c=math.cos(a)
+            zz=s*(.097 if s>0 else P['chin']*.92); c2=c**(1 if s>0 else .80); ch=1+(.07*math.exp(-((s+.42)/.28)**2)); 
+            for j in range(n): b=2*math.pi*j/n; fy=1-(.16*max(0,-s)**1.5 if math.sin(b)>0 else .06*max(0,-s)); v.append((rx*c2*math.cos(b)*ch,ry*c2*math.sin(b)*fy,zz))
+        for i in range(n//2):
+            for j in range(n): q.append((i*n+j,i*n+(j+1)%n,(i+1)*n+(j+1)%n,(i+1)*n+j))
+        O=Vector((0,cy,cz)); W=[Vector(p)+O for p in v]; bv=BVHTree.FromPolygons([tuple(p) for p in W],q); o=mesh([H@p for p in W],q,M(g.skin,'skin'),name='head')
+        def on(x,z): hit=bv.ray_cast(O+Vector((x,-1,z)),Vector((0,1,0))); return hit[0],hit[1] if hit[1].y<0 else -hit[1]
+        col=np.tile(np.array(lin(g.skin)),(len(W),1)); A=np.array([tuple(p-O) for p in W])
+        for sg in(1,-1):
+            d=np.linalg.norm((A-[sg*(P['ex']+.010),0,P['ez']-.030])*[1,0,1.35],axis=1); w=(np.exp(-(d/.0155)**2)*(A[:,1]<0))[:,None]*.5; col=col*(1-w)+w*np.array(lin('#f0706e'))
+        at=o.data.color_attributes.new('tint','FLOAT_COLOR','POINT'); at.data.foreach_set('color',np.c_[col,np.ones(len(col))].ravel())
+        def disc(x,z,a,b,mat,lift=.0,th=.35,emit=0):
+            p,nn=on(x,z); e=squish((0,0,0),(2*a,2*a*th,2*b),mat,1,n=48); R=(-nn).to_track_quat('Y','Z').to_matrix().to_4x4(); e.matrix_world=H@Matrix.Translation(p+nn*lift)@R; e['noink']=1; return e
+        dk=M('#2a171c',rough=.12); a,b=P['e']; ex,ez=P['ex'],P['ez']; ln=M('#3a1f26',rough=.6)
+        for sg in(1,-1):
+            x=sg*ex
+            if P['kind']=='iris':
+                disc(x,ez,a,b,M('#fffdfb',rough=.15),0,.22); xi=x-sg*.0012
+                disc(xi,ez-.0008,a*.80,b*.82,M([t*.5 for t in lin(g.eye)],rough=.1),.0021,.2); disc(xi,ez-.0022,a*.70,b*.70,M(g.eye,rough=.1),.0029,.2); disc(xi,ez-.0002,a*.40,b*.45,dk,.0040,.2); t0=.0056
+            else: disc(x,ez,a,b,dk,0,.45); t0=.45*a+.0004
+            wt=M('#ffffff',emit=1.5); disc(x-a*.28,ez+b*.36,a*.26,b*.24,wt,t0,.2); disc(x+a*.26,ez-b*.34,a*.12,b*.11,wt,t0,.2)
+            if P['lash']:
+                pts=[]
+                for t in np.linspace(0,1,9): an=math.radians(158-136*t); p,nn=on(x+sg*a*1.06*-math.cos(an) if 0 else x+sg*(-a*1.06*math.cos(math.radians(22+136*t))),ez+b*1.04*math.sin(math.radians(22+136*t))); pts.append(H@(p+nn*.0024))
+                tube(pts,.0021,ln,lambda t:.35+1.0*t if t<.8 else 1.15,noink=True)
+                p,nn=on(x+sg*a*1.0,ez+b*.42); p2,n2=on(x+sg*a*1.42,ez+b*.86); tube([H@(p+nn*.002),H@(p.lerp(p2,.4)+nn*.003),H@(p.lerp(p2,.75)+nn*.003),H@(p2+n2*.003)],.0019,ln,lambda t:1-.8*t,noink=True)
+            pts=[]
+            for t in np.linspace(0,1,6): p,nn=on(sg*(ex-.0125+.026*t),ez+b+.0105+.0045*math.sin(t*2.7)); pts.append(H@(p+nn*.0006))
+            tube(pts,P['brow'],M(g.brow or [t*.6 for t in lin(g.hairc)],rough=.8),lambda t:.6+.55*math.sin(math.pi*min(1,t+.12)),noink=True)
+            e=squish((0,0,0),(.020,.030,.040),M(g.skin),1,n=28); e.matrix_world=H@Matrix.Translation(O+Vector((sg*rx*1.02,.006,-.036)))
+        nz=ez-b-.0035 if P['kind']=='iris' else ez-.013
+        p,nn=on(0,nz); e=squish((0,0,0),(P['nose']*2.1,P['nose']*1.7,P['nose']*1.5),M([t*f for t,f in zip(lin(g.skin),(1,.84,.78))],rough=.5),1,n=28); e.matrix_world=H@Matrix.Translation(p); e['noink']=1
+        mw,md=P['mouth']; mz=nz-.0205; lip=M(g.lip,rough=.5)
+        if P.get('open'):
+            vs=[]; N=24
+            for i in range(N): an=math.pi*i/(N-1); p,nn=on(-mw*math.cos(an),mz-md*math.sin(an)); vs.append(H@(p+nn*.0006))
+            mesh(vs,[tuple(range(N))],M('#8e2f3c',rough=.6),False,noink=True); disc(0,mz-md*.72,mw*.42,md*.24,M('#f08a8a',rough=.5),.0004,.12)
+            tube([H@(on(-mw*1.08+2.16*mw*t,mz+.0003)[0]+Vector((0,-.0008,0))) for t in np.linspace(0,1,7)],.0012,ln,noink=True)
+        else: tube([H@(on(-mw+2*mw*t,mz+md*((2*t-1)**2)-md*.5)[0]+Vector((0,-.0004,0))) for t in np.linspace(0,1,9)],.0023,lip,lambda t:.45+.75*math.sin(math.pi*t),noink=True)
+        g.bv=bv; return g
     def hair(g,kind='long',length=.34,wave=.012,vol=1.0,n=92,seed=1,part=-.018):
         h=g.h; H=g.Hd(); rnd=random.Random(seed); V=h.V[h._body]; hd=V[V[:,2]>.70]; top=hd[:,2].max()
-        cy=(hd[:,1].max()+hd[:,1].min())/2+.012; cz=top-.098; rx=hd[:,0].max()*1.0; ry=.098; rz=.101
+        cy=(hd[:,1].max()+hd[:,1].min())/2+.012; cz=top-.098; rx=hd[:,0].max()*(1.0 if not g.face else {'jemny':1.10}.get(g.face,1.18)); ry=.098; rz=.101
         mats=[M([min(1,x*k) for x in lin(g.hairc)],'hair') for k in(.78,.95,1.12,1.3)]; C=Vector((0,cy,cz))
         def E(d,s=1): return C+Vector((d.x*rx,d.y*ry,d.z*rz))*s
         # čepice z vlasů
@@ -282,7 +333,7 @@ class Girl:
             return g
         fr=kind=='fringe' or kind=='bob'
         for i in range(n*2):
-            sg=1 if i%2 else -1; u=(i//2+rnd.random()*.6)/n; phi=math.radians(52+128*u) if not fr else math.radians(58+122*u)
+            sg=1 if i%2 else -1; u=(i//2+rnd.random()*.6)/n; phi=math.radians((52+128*u) if not g.face else (70+110*u)) if not fr else math.radians(58+122*u)
             y0=-.72+1.0*u; rt=Vector((part/rx,y0,.95)); rt=rt.normalized(); tg=Vector((sg*math.sin(phi),-math.cos(phi),-.18)).normalized(); lay=1.055+.05*rnd.random()*vol; p=[]
             for k in range(6):
                 t=k/5; p.append(E(rt.slerp(tg,t),lay+.055*vol*math.sin(t*2.6)))
@@ -296,6 +347,13 @@ class Girl:
                 if z<.52 and tg.y>=-.05: yy=max(yy,.04+min(.045,(.52-z)*.35))
                 p.append(Vector((q.x+math.copysign(1,q.x)*out+w+curl*math.copysign(1,q.x),yy,z)))
             lock(p,.0098,lambda t:(.35+t*2.2 if t<.3 else 1.0)*(1 if t<.72 else max(.06,1-((t-.72)/.28)**1.6)),mats[rnd.randrange(4)])
+        if g.face and not fr:
+            for sg in(1,-1):
+                for i in range(17):
+                    u=i/16; p=[]; a=Vector((part/rx+sg*.05,-.35-.42*(1-u),.9)).normalized(); b=Vector((sg*(.50+.52*u),-1.0+.42*u,.40-.42*u)).normalized(); e=Vector((sg*(1.0+.04*u),-.62+.2*u,-.25-.3*u)).normalized()
+                    for k in range(5): t=k/4; p.append(E(a.slerp(b,t),1.085+.05*math.sin(t*2.6)))
+                    for k in range(1,5): t=k/4; p.append(E(b.slerp(e,t),1.105+.03*math.sin(t*3)))
+                    lock(p,.0098,lambda t:(.4+t*2) if t<.35 else max(.08,1.1-((t-.35)/.65)**2.2),mats[rnd.randrange(4)])
         if fr:
             for i in range(26):
                 x=-1+2*i/25; p=[]; a=Vector((part/rx*.4,-.45,.95)).normalized(); b=Vector((x*.74,-1.0,.17+.05*abs(x))).normalized()
