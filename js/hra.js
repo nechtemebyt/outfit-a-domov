@@ -164,7 +164,7 @@ function satna(zak) {
 
 // ---------------------------------------------------------------- přehlídka
 function prehlidka(zak, sady) {
-  const t = tema(zak.tema), ja = { osoba: osoba(zak.kdo), sady, body: ohodnot(sady, t, S.historie.flat()), ja: true }, souper = soupelky(t, S.kolo, zak.kdo), poradi = [souper[1], souper[0], ja];
+  const t = tema(zak.tema), ja = { osoba: osoba(zak.kdo), sady, body: ohodnot(sady, t, S.historie.flat()), ja: true }, souper = soupelky(t, S.kolo, zak.kdo, sady), poradi = [souper[1], souper[0], ja];
   prepni('prehlidka', { vel: () => kameraMolo() });
   const sc = Svet.scena('prehlidka'), U = sc.userData; U.podium.visible = false; U.molo.visible = U.lem.visible = true;
   ui.innerHTML = `<div class="blesk"></div><div class="hore"><button class="btn sv" id="preskoc" style="margin-left:auto">Přeskočit${ik('sipka')}</button></div><div class="ohlas karta" aria-live="polite"></div>`;

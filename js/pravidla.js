@@ -44,11 +44,13 @@ function nahodny() {
   for (const k of ['taska', 'hlava', 'krk', 'oci', 'usi']) if (Math.random() < .4) s[k] = vyber(po[k]);
   return s;
 }
-export function soupelky(tema, kolo, krome) {
+export function soupelky(tema, kolo, krome, moje = {}) {
   const lide = ZAKAZNICE.filter(z => z.jmeno !== krome).sort(() => Math.random() - .5).slice(0, 2), z = 2.75 + Math.min(1.45, kolo * .085);
+  const pouzite = new Set([moje.saty, moje.vrch, moje.bunda]); // ať nemají dvě totéž
   return lide.map((o, i) => {
     const cil = omez(z + (i ? -.45 : .25) + (Math.random() - .5) * .6, 1.8, 4.6); let nej = null;
-    for (let k = 0; k < 90; k++) { const s = nahodny(), b = ohodnot(s, tema, [], 2.6 + Math.random() * 2), d = Math.abs(b.celkem - cil); if (!nej || d < nej.d) nej = { s, b, d }; }
+    for (let k = 0; k < 90; k++) { const s = nahodny(); if ([s.saty, s.vrch, s.bunda].some(x => x && pouzite.has(x))) continue; const b = ohodnot(s, tema, [], 2.6 + Math.random() * 2), d = Math.abs(b.celkem - cil); if (!nej || d < nej.d) nej = { s, b, d }; }
+    pouzite.add(nej.s.saty).add(nej.s.vrch).add(nej.s.bunda);
     return { osoba: o, sady: nej.s, body: nej.b };
   });
 }
