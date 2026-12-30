@@ -14,6 +14,10 @@ _m={}
 def M(col,kind='plain',rough=.6,metal=0,emit=0,col2=None,scale=1,alpha=1):
     key=(str(col),kind,rough,metal,emit,str(col2),scale,alpha)
     if key in _m: return _m[key]
+    if S.get('exp'):
+        m=bpy.data.materials.new('x'); m['spec']=__import__('json').dumps(dict(c=col if isinstance(col,str) else '#%02x%02x%02x'%tuple(round(255*(12.92*x if x<=.0031308 else 1.055*x**(1/2.4)-.055)) for x in [min(1,max(0,q)) for q in col]),k=kind,r=rough,m=metal,e=emit)); m.use_nodes=True
+        if isinstance(col,str) and col[0]=='#': m.node_tree.nodes['Principled BSDF'].inputs[0].default_value=(*lin(col),1)
+        _m[key]=m; return m
     m=bpy.data.materials.new(kind); m.use_nodes=True; nt=m.node_tree; N=nt.nodes; L=nt.links
     p=N['Principled BSDF']; c=lin(col); st=S['style']
     cs=None
@@ -116,6 +120,7 @@ def box(loc,dim,mat,bev=.01,rz=0,noink=False,seg=3):
         w=o.modifiers.new('wn','WEIGHTED_NORMAL')
     return o
 def squish(loc,dim,mat,e=.35,rot=(0,0,0),n=40,ez=None):
+    if S.get('exp'): n=min(n,26 if max(dim)>.2 else 16)
     ez=ez or e; f=lambda w,m:math.copysign(abs(w)**m,w); v=[];q=[]
     for i in range(n//2+1):
         a=-math.pi/2+math.pi*i/(n//2)
@@ -125,6 +130,7 @@ def squish(loc,dim,mat,e=.35,rot=(0,0,0),n=40,ez=None):
         for j in range(n): q.append((i*n+j,i*n+(j+1)%n,(i+1)*n+(j+1)%n,(i+1)*n+j))
     o=mesh(v,q,mat); o.location=loc; o.rotation_euler=rot; return o
 def lathe(prof,mat,loc=(0,0,0),n=48,cap=True,wob=None,**k):
+    if S.get('exp'): n=min(n,36)
     v=[];q=[]
     for r,z in prof:
         for j in range(n):
@@ -136,7 +142,9 @@ def lathe(prof,mat,loc=(0,0,0),n=48,cap=True,wob=None,**k):
 def cyl(loc,r,h,mat,r2=None,n=40,**k): 
     r2=r if r2 is None else r2; b=min(.006,r*.3,h*.3); return lathe([(r-b,0),(r,b),(r2,h-b),(r2-b if r2>b else r2,h)],mat,loc,n,**k)
 def tube(pts,r,mat,taper=None,flat=1,tilt=0,res=8,cyclic=False,noink=False):
-    c=bpy.data.curves.new('t','CURVE'); c.dimensions='3D'; c.bevel_depth=r; c.bevel_resolution=3; c.resolution_u=res; c.use_fill_caps=True
+    c=bpy.data.curves.new('t','CURVE'); c.dimensions='3D'; c.bevel_depth=r; c.bevel_resolution=3; c.resolution_u=res
+    if S.get('exp'): c.bevel_resolution=1 if r<.02 else 2; c.resolution_u=min(res,3)
+    c.use_fill_caps=True
     s=c.splines.new('NURBS'); s.points.add(len(pts)-1); s.use_endpoint_u=True; s.order_u=4; s.use_cyclic_u=cyclic
     for i,p in enumerate(pts): s.points[i].co=(*p,1); s.points[i].radius=taper(i/(len(pts)-1)) if taper else 1
     o=bpy.data.objects.new('t',c); link(o,mat); 
@@ -154,10 +162,27 @@ MORPHS={'eyes/l-eye-scale-incr':.9,'eyes/r-eye-scale-incr':.9,'nose/nose-scale-h
  'expression/units/caucasian/mouth-corner-puller':.85,'macrodetails/universal-female-young-averagemuscle-averageweight':.3,'macrodetails/universal-female-young-averagemuscle-minweight':.7,'mouth/mouth-scale-horiz-incr':.25,'torso/torso-scale-horiz-decr':.25,'eyes/l-eye-height2-incr':.25,'eyes/r-eye-height2-incr':.25}
 def ell(h,z):
     b=h._body; V=h.V[b]; m=(abs(V[:,2]-z)<.02)&(abs(V[:,0])<.21); v=V[m]; return (v[:,0].max(),(v[:,1].max()-v[:,1].min())/2,(v[:,1].max()+v[:,1].min())/2)
+BN=['pelvis','spine','neck','head','arm_l','fore_l','hand_l','arm_r','fore_r','hand_r','thigh_l','calf_l','foot_l','thigh_r','calf_r','foot_r']
+def bonew(h):
+    if hasattr(h,'_bw'): return h._bw
+    m={'pelvis':0,'Root':0,'spine_01':1,'spine_02':1,'spine_03':1,'clavicle_l':1,'clavicle_r':1,'neck_01':2,'head':3}
+    for s,k in(('l',4),('r',7)): m['upperarm_'+s]=k; m['lowerarm_'+s]=k+1
+    for s,k in(('l',10),('r',13)): m['thigh_'+s]=k; m['calf_'+s]=k+1; m['foot_'+s]=k+2; m['ball_'+s]=k+2
+    w=np.zeros((len(h.V),16))
+    for j,n in enumerate(h.names): w[:,m.get(n,6 if n.endswith('_l') else 9)]+=h.W[:,j]
+    h._bw=w; return w
+def vgroups(o,wv):
+    for q,n in enumerate(BN):
+        vg=o.vertex_groups.new(name=n)
+        for i,w in enumerate(wv):
+            if w[q]>.004: vg.add([i],float(w[q]),'REPLACE')
 def garment(h,mat,keep,cuts=(),off=.008,smooth=3,thick=.004,groups=('helper-tights',),fn=None,sub=1,noink=False):
     fs=[f for g in groups for f in h.F[g]]; ids=sorted({a for f in fs for a in f}); mp={a:i for i,a in enumerate(ids)}
     bm=bmesh.new(); L=bm.verts.layers.float_vector.new('pose'); vs=[]
-    for a in ids: v=bm.verts.new(h.V[a]); v[L]=Vector(h.P[a]); vs.append(v)
+    WL=[bm.verts.layers.float.new('w%d'%q) for q in range(len(BN))] if S.get('exp') else []; WW=bonew(h) if WL else None
+    for a in ids:
+        v=bm.verts.new(h.V[a]); v[L]=Vector(h.P[a]); vs.append(v)
+        for q,y in enumerate(WL): v[y]=WW[a,q]
     for f in fs:
         try: bm.faces.new([vs[mp[a]] for a in f])
         except ValueError: pass
@@ -173,7 +198,9 @@ def garment(h,mat,keep,cuts=(),off=.008,smooth=3,thick=.004,groups=('helper-tigh
     for v,r in zip(bm.verts,rest):
         v.co=v.co+v.normal*off
         if fn: v.co=fn(v.co,r)
+    wv=[[v[y] for y in WL] for v in bm.verts]
     me=bpy.data.meshes.new('g'); bm.to_mesh(me); bm.free(); o=link(bpy.data.objects.new('g',me),mat,noink=noink)
+    if WL: vgroups(o,wv)
     if smooth: s=o.modifiers.new('sm','SMOOTH'); s.factor=.5; s.iterations=smooth
     if thick: s=o.modifiers.new('so','SOLIDIFY'); s.thickness=thick; s.offset=1
     s=o.modifiers.new('ss','SUBSURF'); s.levels=s.render_levels=sub; return o
@@ -188,11 +215,11 @@ class Girl:
            'hip':[('upperarm_l','Y',-4),('upperarm_l','X',14),('lowerarm_l','Y',92),('lowerarm_l','Z',-8),('upperarm_r','Y',-30),('thigh_l','Y',2),('thigh_r','Y',-4),('head','Y',-6),('spine_02','Y',3),('pelvis','Y',-2)],
            'wave':[('upperarm_l','Y',28),('upperarm_r','Y',18),('lowerarm_r','Y',86),('lowerarm_r','X',-10),('thigh_l','Y',4),('thigh_r','Y',-3),('head','Y',5)],
            'bag':[('upperarm_l','Y',26),('upperarm_r','Y',-24),('lowerarm_r','X',-95),('lowerarm_r','Y',8),('thigh_l','Y',5),('thigh_r','Y',-2),('head','Y',-5)],
-           'walk':[('upperarm_l','Y',26),('upperarm_l','X',16),('upperarm_r','Y',-28),('upperarm_r','X',-16),('thigh_l','X',-9),('thigh_r','X',7),('foot_r','X',5),('thigh_l','Y',6),('thigh_r','Y',-6),('head','Y',3)]}[pose]
+           'bind':[],'walk':[('upperarm_l','Y',26),('upperarm_l','X',16),('upperarm_r','Y',-28),('upperarm_r','X',-16),('thigh_l','X',-9),('thigh_r','X',7),('foot_r','X',5),('thigh_l','Y',6),('thigh_r','Y',-6),('head','Y',3)]}[pose]
         for b,a,d in P: h.rot(b,a,d)
         AIM={'stand':(((.30,.04,-1),(.16,-.18,-1)),((-.30,.04,-1),(-.16,-.18,-1))),'hip':(((.92,.2,-1),(-.62,-.5,-.62)),((-.30,.04,-1),(-.14,-.2,-1))),
           'wave':(((.32,.04,-1),(.16,-.2,-1)),((-.85,-.1,-.62),(-.32,-.25,1))),'bag':(((.30,.05,-1),(.14,-.2,-1)),((-.32,.02,-1),(.08,-1,.28))),
-          'walk':(((.28,-.22,-1),(.14,-.5,-1)),((-.28,.3,-1),(-.18,.08,-1)))}[pose]
+          'walk':(((.28,-.22,-1),(.14,-.5,-1)),((-.28,.3,-1),(-.18,.08,-1)))}.get(pose,())
         for s,(u,w) in zip('lr',AIM):
             H_=h.h; a,b,c=[Vector(H_[k+'_'+s]) for k in('upperarm','lowerarm','hand')]
             U=(b-a).rotation_difference(Vector(u)).to_matrix().to_4x4(); h.pose['upperarm_'+s]=U
@@ -269,7 +296,7 @@ class Girl:
             d=np.linalg.norm((A-[sg*(P['ex']+.010),0,P['ez']-.030])*[1,0,1.35],axis=1); w=(np.exp(-(d/.0155)**2)*(A[:,1]<0))[:,None]*.5; col=col*(1-w)+w*np.array(lin('#f0706e'))
         at=o.data.color_attributes.new('tint','FLOAT_COLOR','POINT'); at.data.foreach_set('color',np.c_[col,np.ones(len(col))].ravel())
         def disc(x,z,a,b,mat,lift=.0,th=.35,emit=0):
-            p,nn=on(x,z); e=squish((0,0,0),(2*a,2*a*th,2*b),mat,1,n=48); R=(-nn).to_track_quat('Y','Z').to_matrix().to_4x4(); e.matrix_world=H@Matrix.Translation(p+nn*lift)@R; e['noink']=1; return e
+            p,nn=on(x,z); bn='mouth' if z<ez-.02 else 'eye_l' if x>0 else 'eye_r'; e=squish((0,0,0),(2*a,2*a*th,2*b),mat,1,n=48); R=(-nn).to_track_quat('Y','Z').to_matrix().to_4x4(); e.matrix_world=H@Matrix.Translation(p+nn*lift)@R; e['noink']=1; e['bone']=bn; return e
         dk=M('#2a171c',rough=.12); a,b=P['e']; ex,ez=P['ex'],P['ez']; ln=M('#3a1f26',rough=.6)
         for sg in(1,-1):
             x=sg*ex
@@ -281,8 +308,8 @@ class Girl:
             if P['lash']:
                 pts=[]
                 for t in np.linspace(0,1,9): an=math.radians(158-136*t); p,nn=on(x+sg*a*1.06*-math.cos(an) if 0 else x+sg*(-a*1.06*math.cos(math.radians(22+136*t))),ez+b*1.04*math.sin(math.radians(22+136*t))); pts.append(H@(p+nn*.0024))
-                tube(pts,.0021,ln,lambda t:.35+1.0*t if t<.8 else 1.15,noink=True)
-                p,nn=on(x+sg*a*1.0,ez+b*.42); p2,n2=on(x+sg*a*1.42,ez+b*.86); tube([H@(p+nn*.002),H@(p.lerp(p2,.4)+nn*.003),H@(p.lerp(p2,.75)+nn*.003),H@(p2+n2*.003)],.0019,ln,lambda t:1-.8*t,noink=True)
+                tube(pts,.0021,ln,lambda t:.35+1.0*t if t<.8 else 1.15,noink=True)['bone']='eye_l' if sg>0 else 'eye_r'
+                p,nn=on(x+sg*a*1.0,ez+b*.42); p2,n2=on(x+sg*a*1.42,ez+b*.86); tube([H@(p+nn*.002),H@(p.lerp(p2,.4)+nn*.003),H@(p.lerp(p2,.75)+nn*.003),H@(p2+n2*.003)],.0019,ln,lambda t:1-.8*t,noink=True)['bone']='eye_l' if sg>0 else 'eye_r'
             pts=[]
             for t in np.linspace(0,1,6): p,nn=on(sg*(ex-.0125+.026*t),ez+b+.0105+.0045*math.sin(t*2.7)); pts.append(H@(p+nn*.0006))
             tube(pts,P['brow'],M(g.brow or [t*.6 for t in lin(g.hairc)],rough=.8),lambda t:.6+.55*math.sin(math.pi*min(1,t+.12)),noink=True)
@@ -293,10 +320,10 @@ class Girl:
         if P.get('open'):
             vs=[]; N=24
             for i in range(N): an=math.pi*i/(N-1); p,nn=on(-mw*math.cos(an),mz-md*math.sin(an)); vs.append(H@(p+nn*.0006))
-            mesh(vs,[tuple(range(N))],M('#8e2f3c',rough=.6),False,noink=True); disc(0,mz-md*.72,mw*.42,md*.24,M('#f08a8a',rough=.5),.0004,.12)
-            tube([H@(on(-mw*1.08+2.16*mw*t,mz+.0003)[0]+Vector((0,-.0008,0))) for t in np.linspace(0,1,7)],.0012,ln,noink=True)
+            mesh(vs,[tuple(range(N))],M('#8e2f3c',rough=.6),False,noink=True)['bone']='mouth'; disc(0,mz-md*.72,mw*.42,md*.24,M('#f08a8a',rough=.5),.0004,.12)
+            tube([H@(on(-mw*1.08+2.16*mw*t,mz+.0003)[0]+Vector((0,-.0008,0))) for t in np.linspace(0,1,7)],.0012,ln,noink=True)['bone']='mouth'
         else: tube([H@(on(-mw+2*mw*t,mz+md*((2*t-1)**2)-md*.5)[0]+Vector((0,-.0004,0))) for t in np.linspace(0,1,9)],.0023,lip,lambda t:.45+.75*math.sin(math.pi*t),noink=True)
-        g.bv=bv; return g
+        g.bv=bv; g.fO=O; g.frx=rx; g.eyez=ez; g.eyex=ex; g.on=on; g.mz=mz; g.blushw=col; return g
     def hair(g,kind='long',length=.34,wave=.012,vol=1.0,n=92,seed=1,part=-.018):
         h=g.h; H=g.Hd(); rnd=random.Random(seed); V=h.V[h._body]; hd=V[V[:,2]>.70]; top=hd[:,2].max()
         cy=(hd[:,1].max()+hd[:,1].min())/2+.012; cz=top-.098; rx=hd[:,0].max()*(1.0 if not g.face else {'jemny':1.10}.get(g.face,1.18)); ry=.098; rz=.101
@@ -309,6 +336,14 @@ class Girl:
         up=kind in('bun','pony'); 
         def lock(p,r,tp,m,flat=None):
             o=tube([H@q for q in p],r,m,tp,res=6); o.visible_shadow=S['style']!='toon'
+        def curtainbangs():
+            if g.face:
+                for sg in(1,-1):
+                    for i in range(17):
+                        u=i/16; p=[]; a=Vector((part/rx+sg*.05,-.35-.42*(1-u),.9)).normalized(); b=Vector((sg*(.50+.52*u),-1.0+.42*u,.40-.42*u)).normalized(); e=Vector((sg*(1.0+.04*u),-.62+.2*u,-.25-.3*u)).normalized()
+                        for k in range(5): t=k/4; p.append(E(a.slerp(b,t),1.085+.05*math.sin(t*2.6)))
+                        for k in range(1,5): t=k/4; p.append(E(b.slerp(e,t),1.105+.03*math.sin(t*3)))
+                        lock(p,.0098,lambda t:(.4+t*2) if t<.35 else max(.08,1.1-((t-.35)/.65)**2.2),mats[rnd.randrange(4)])
         if up:
             B=Vector((0,.72,.62 if kind=='bun' else .35)).normalized(); 
             for i in range(n):
@@ -328,6 +363,8 @@ class Girl:
                         t=k/8; sp=q*(1.5*math.sin(math.pi*min(1,t*.8+.15))); p.append(bp+Vector((math.cos(a)*sp+wave*math.sin(ph+t*7),.055*math.sin(t*1.9)+math.sin(a)*sp,-length*t+.035*math.sin(t*3))))
                     lock(p,.0125,lambda t:1.05*(1-t**3)+.05,mats[rnd.randrange(4)])
                 lathe([(.022,-.01),(.026,0),(.022,.01)],M(g.lip),H@bp)
+            curtainbangs()
+            if g.face: return g
             for sg in(-1,1):
                 lock([E(Vector((sg*.75,-.62,.45)).normalized(),1.05),E(Vector((sg*.98,-.55,-.1)).normalized(),1.09),E(Vector((sg*.98,-.55,-.55)).normalized(),1.1),E(Vector((sg*.86,-.6,-1.0)).normalized(),1.2)],.0055,lambda t:1-.8*t,mats[2])
             return g
@@ -347,13 +384,7 @@ class Girl:
                 if z<.52 and tg.y>=-.05: yy=max(yy,.04+min(.045,(.52-z)*.35))
                 p.append(Vector((q.x+math.copysign(1,q.x)*out+w+curl*math.copysign(1,q.x),yy,z)))
             lock(p,.0098,lambda t:(.35+t*2.2 if t<.3 else 1.0)*(1 if t<.72 else max(.06,1-((t-.72)/.28)**1.6)),mats[rnd.randrange(4)])
-        if g.face and not fr:
-            for sg in(1,-1):
-                for i in range(17):
-                    u=i/16; p=[]; a=Vector((part/rx+sg*.05,-.35-.42*(1-u),.9)).normalized(); b=Vector((sg*(.50+.52*u),-1.0+.42*u,.40-.42*u)).normalized(); e=Vector((sg*(1.0+.04*u),-.62+.2*u,-.25-.3*u)).normalized()
-                    for k in range(5): t=k/4; p.append(E(a.slerp(b,t),1.085+.05*math.sin(t*2.6)))
-                    for k in range(1,5): t=k/4; p.append(E(b.slerp(e,t),1.105+.03*math.sin(t*3)))
-                    lock(p,.0098,lambda t:(.4+t*2) if t<.35 else max(.08,1.1-((t-.35)/.65)**2.2),mats[rnd.randrange(4)])
+        if not fr: curtainbangs()
         if fr:
             for i in range(26):
                 x=-1+2*i/25; p=[]; a=Vector((part/rx*.4,-.45,.95)).normalized(); b=Vector((x*.74,-1.0,.17+.05*abs(x))).normalized()
@@ -421,7 +452,7 @@ class Girl:
         for i in range(rows):
             for j in range(n): q.append((i*n+j,(i+1)*n+j,(i+1)*n+(j+1)%n,i*n+(j+1)%n)); uv.append([(j/n*(pleats or 16),i/rows*4),(j/n*(pleats or 16),(i+1)/rows*4),((j+1)/n*(pleats or 16),(i+1)/rows*4),((j+1)/n*(pleats or 16),i/rows*4)])
         o=mesh(v,q,mat); ul=o.data.uv_layers.new(); ul.data.foreach_set('uv',[x for f in uv for c in f for x in c])
-        s=o.modifiers.new('so','SOLIDIFY'); s.thickness=.004; g.hide.append(lambda c:max(z1+.12,-.12)<c.z<z0-.015 and abs(c.x)<.21); return o
+        s=o.modifiers.new('so','SOLIDIFY'); s.thickness=.004; g.hide.append(lambda c:max(z1+(.05 if S.get('exp') else .12),-.36 if S.get('exp') else -.12)<c.z<z0-.015 and abs(c.x)<.21); return o
     def belt(g,mat,z=.125,r=.012,buckle=None):
         w=ell(g.h,z); n=40; tube([g.h.pt('pelvis',((w[0]+.007)*math.cos(a),w[2]+(w[1]+.009)*math.sin(a),z)) for a in[2*math.pi*k/n for k in range(n)]],r,mat,cyclic=True)
         if buckle: p=g.h.pt('pelvis',(0,w[2]-w[1]-.034,z)); box(p,(.035,.01,.03),buckle,.004)
