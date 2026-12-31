@@ -55,6 +55,12 @@ export async function nacti(soubor, hlas) {
   }
 }
 export const maModel = id => !!sklad[id];
+const cekaji = new Map();
+/** Dotáhne střih oblečení (každý má svůj soubor). Opakovaná volání sdílí jedno stahování. */
+export function chtej(id) {
+  if (sklad[id]) return null; if (!cekaji.has(id)) cekaji.set(id, (async () => { for (let k = 0; ; k++) { try { return await nacti(`../data/obleceni/${id}.js${k ? '?' + k : ''}`); } catch (e) { if (k > 2) { cekaji.delete(id); throw e; } await new Promise(r => setTimeout(r, 900 * (k + 1))); } } })());
+  return cekaji.get(id);
+}
 export const model = id => { if (!sklad[id]) throw new Error('Chybí model ' + id); return sklad[id]; };
 
 // ---------------------------------------------------------------- materiály
@@ -117,13 +123,13 @@ export function material(m, barvy = {}, volby = {}) {
     emissive: m.e ? L(c) : new THREE.Color(0), emissiveIntensity: m.e ? Math.min(2.2, m.e) * (volby.nahled ? .6 : 1) : 0,
   });
   if (m.k === 'tulle' || m.k === 'stocking' || m.k === 'cocka') { mat.transparent = true; mat.opacity = m.k === 'tulle' ? .46 : m.k === 'cocka' ? .80 : .72; mat.depthWrite = m.k !== 'tulle'; if (m.k === 'tulle') mat.side = THREE.DoubleSide; }
-  const U = { cut: { value: -99 }, max: { value: 99 }, shr: { value: 0 }, uz: { value: 1 }, ruk: { value: 9 }, pas: { value: .72 }, pred: { value: 0 }, dira: { value: new THREE.Vector2(9, -9) } };
+  const U = { cut: { value: -99 }, max: { value: 99 }, shr: { value: 0 }, bok: { value: 0 }, uz: { value: 1 }, ruk: { value: 9 }, pas: { value: .72 }, pred: { value: 0 }, dira: { value: new THREE.Vector2(9, -9) } };
   mat.userData.U = U;
   const typ = VZORY[vz], sat = volby.skin && !kuze && lt !== 10 && !kov;
   mat.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { uCut: U.cut, uMax: U.max, uShr: U.shr, uUz: U.uz, uRuk: U.ruk, uPas: U.pas, uDira: U.dira, uPred: U.pred, uC2: { value: L(c2) }, uMer: { value: mer } });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 info; varying vec2 vInfo; varying vec3 vP; varying vec3 vNl; varying float vRuka; uniform float uShr,uUz,uPas,uPred;')
-      .replace('#include <begin_vertex>', `vec3 transformed = position - normal*uShr*smoothstep(.40,.52,position.y); transformed.z+=uPred; vInfo = info; vP = position; vNl = normal; vRuka=0.;
+    Object.assign(s.uniforms, { uCut: U.cut, uMax: U.max, uShr: U.shr, uBok: U.bok, uUz: U.uz, uRuk: U.ruk, uPas: U.pas, uDira: U.dira, uPred: U.pred, uC2: { value: L(c2) }, uMer: { value: mer } });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 info; varying vec2 vInfo; varying vec3 vP; varying vec3 vNl; varying float vRuka; uniform float uShr,uUz,uPas,uPred,uBok;')
+      .replace('#include <begin_vertex>', `vec3 transformed = position - normal*uShr*smoothstep(.40,.52,position.y); transformed.z+=uPred; transformed.xz*=1.-uBok*smoothstep(.36,.50,position.y); vInfo = info; vP = position; vNl = normal; vRuka=0.;
         if(uUz<1.) transformed.xz*=mix(1.,uUz,smoothstep(uPas-.02,uPas-.16,position.y));
         #ifdef USE_SKINNING
         for(int i=0;i<4;i++){ float b=skinIndex[i]; if(b>3.5&&b<9.5) vRuka+=skinWeight[i]; }

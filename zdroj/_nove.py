@@ -22,7 +22,7 @@ def loft(rings,mat,closed=True,thick=.004,sub=0):
     for i in range(len(rings)-1):
         for j in range(n if closed else n-1): q.append((i*n+j,(i+1)*n+j,(i+1)*n+(j+1)%n,i*n+(j+1)%n))
     o=mesh(v,q,mat)
-    if thick>.002: s=o.modifiers.new('so','SOLIDIFY'); s.thickness=thick
+    if thick>.002 and k_ne(mat): s=o.modifiers.new('so','SOLIDIFY'); s.thickness=thick
     if sub: x=o.modifiers.new('ss','SUBSURF'); x.levels=x.render_levels=sub
     return o
 def sleeves(g,mat,prof,waves=0,amp=.0,n=36,hide=True,sides=('l','r')):
@@ -43,7 +43,7 @@ def sleeves(g,mat,prof,waves=0,amp=.0,n=36,hide=True,sides=('l','r')):
                 g.hide.append(lambda c,sg=sg,p0=p0,d0=d0,p1=p1,d1=d1:c.x*sg>.13 and c.z<.56 and (c-p0).dot(d0)>0 and (c-p1).dot(d1)<0 and c.x*sg>.15)
     tag(f,'sleeve')
 PUFF=[(.02,.050),(.14,.088),(.32,.098),(.46,.070),(.52,.052)]; PUFFL=[(.02,.050),(.14,.088),(.32,.098),(.50,.074),(.62,.049),(1.2,.043),(1.9,.034)]; BELL=[(.06,.058),(.6,.055),(1.1,.056),(1.5,.075),(1.92,.115)]; BISH=[(.05,.058),(.6,.060),(1.2,.070),(1.65,.078),(1.85,.048),(1.93,.036)]; FLUT=[(.0,.060),(.15,.085),(.34,.118)]; SHORT=[(.04,.060),(.3,.058),(.48,.060)]
-def k_ne(mat): return not any(n_ in str(getattr(mat,'name',mat)) for n_ in('tulle',))
+def k_ne(mat): return 'tulle' not in str(mat.get('spec',''))
 def sk2(g,mat,z0,z1,r0,r1,waves=0,amp=0,curve=1.,n=120,rows=12,bone='skirt',hilo=0,gap=0,off=.012,hide=True,thick=.004,front=None):
     """volán/kolo sukně: poloměr = pas + r"""
     h_=g.h; w=ell(h_,.125); rings=[]
@@ -286,7 +286,7 @@ C_['tights']=lambda g:LO(g,M(m,'stocking'),hem=-.80,waist=.10,off=.0032,smooth=0
 def gloves(t0,kind='satin'):
     def f(g):
         for s,sg in(('l',1),('r',-1)):
-            p,n=g.arm(s,t0); tag(lambda:garment(g.h,M(m,kind),lambda c:c.x*sg>.2 and (c-p).dot(n)>0 and c.z<.5,[(p,n,lambda c:c.x*sg>.17 and c.z<.5)],.0035,0,.002,groups=('body',),sub=0)); g.hide.append(lambda c,p=p,n=n,sg=sg:c.x*sg>.2 and (c-p).dot(n)>.02 and c.z<.5)
+            p,n=g.arm(s,t0); tag(lambda:garment(g.h,M(m,kind),lambda c:c.x*sg>.2 and (c-p).dot(n)>0 and -.2<c.z<.5,[(p,n,lambda c:c.x*sg>.17 and c.z<.5)],.0035,0,.002,groups=('body',),sub=0)); g.hide.append(lambda c,p=p,n=n,sg=sg:c.x*sg>.2 and (c-p).dot(n)>.02 and c.z<.5)
     return f
 C_['gloves_long']=gloves(.75); C_['gloves_short']=gloves(1.72)
 def mitt(g):

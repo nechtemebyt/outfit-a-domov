@@ -1,10 +1,13 @@
 // Katalog: barvy, oblečení, příležitosti, zákaznice a studio
 import { SATNIKY } from './satnik.js';
+import { STRIHY } from './strihy.js';
+import { dopln } from './kolekce.js';
+export { DRUHY } from './strihy.js';
 export { POKOJE } from './pokoje.js';
 
 // kód: [odstín, přídavné jméno bez koncovky, rodina]
 export const BARVY = {
-  bil: ['#fffaf5', 'bíl', 'svetla'], kre: ['#f6ead2', 'krémov', 'svetla'], pud: ['#f5cdc8', 'pudrov', 'ruzova'], ruz: ['#f59bb0', 'růžov', 'ruzova'], mal: ['#d4557a', 'malinov', 'ruzova'], fuc: ['#e23c8c', 'fuchsiov', 'ruzova'],
+  bil: ['#fffaf5', 'bíl', 'svetla'], kre: ['#f6ead2', 'krémov', 'svetla'], pud: ['#f7c4cb', 'pudrov', 'ruzova'], ruz: ['#f59bb0', 'růžov', 'ruzova'], mal: ['#d4557a', 'malinov', 'ruzova'], fuc: ['#e23c8c', 'fuchsiov', 'ruzova'],
   cerv: ['#d63c50', 'červen', 'cervena'], vin: ['#8a2a44', 'vínov', 'cervena'], kor: ['#ff8a74', 'korálov', 'oranzova'], mer: ['#ffc09a', 'meruňkov', 'oranzova'], ora: ['#ec8838', 'oranžov', 'oranzova'],
   zlu: ['#ffd564', 'žlut', 'zluta'], hor: ['#d9a03a', 'hořčicov', 'zluta'], zla: ['#e3bb63', 'zlat', 'leskla'], stri: ['#cfd5e0', 'stříbrn', 'leskla'],
   zel: ['#3f8f5a', 'zelen', 'zelena'], sma: ['#17806a', 'smaragdov', 'zelena'], oli: ['#85864f', 'olivov', 'zelena'], sal: ['#9db89a', 'šalvějov', 'zelena'], mat: ['#9ddccd', 'mátov', 'zelena'],
@@ -18,19 +21,19 @@ export const VZORY_CO = { proužkovan: 'proužky', puntíkat: 'puntíky', kostko
 const KONC = { m: 'ý', f: 'á', n: 'é', p: 'é' }, velke = s => s[0].toUpperCase() + s.slice(1);
 export const VECI = {}; export const KOLEKCE = {}; // KOLEKCE[příležitost] = [id…]
 for (const t in SATNIKY) {
-  const jmena = new Set(); KOLEKCE[t] = [];
+  const jmena = new Set(), mam = {}, uz = new Set(); KOLEKCE[t] = [];
+  const pridej = (slot, model, rod, nazev, styl, b, darek, plne) => {
+    const [hl, d2, d3] = b.split('+'), [c, vz, c2] = hl.split('/'), B = BARVY[c], vzor = vz && VZORY[vz], ko = vzor === 'leopard' ? 'í' : KONC[rod], s1 = B[1] + KONC[rod], s2 = vzor + ko, kl = x => x + ' ' + nazev;
+    let n = !vzor ? s1 : vz === 'ombre' ? s1 + ' přechodov' + KONC[rod] : plne || jmena.has(kl(s2)) ? s1 + ' ' + s2 : s2; if (jmena.has(kl(n))) { if (plne) return; n = s1 + (vzor ? ' ' + s2 : ''); } jmena.add(kl(n));
+    const id = [t, model, b.replace(/[/+]/g, '_')].join('.'), barvy = { main: vz ? [B[0], vz, BARVY[c2][0]] : B[0], second: d2 ? BARVY[d2][0] : undefined, accent: d3 ? BARVY[d3][0] : undefined }; for (const k in barvy) if (!barvy[k]) delete barvy[k];
+    VECI[id] = { id, tema: t, slot, model, druh: STRIHY[model].druh, styl, nazev: nazev === 'malé černé' ? 'Malé černé' : velke(n + ' ' + nazev), barvy, rodina: B[2], rodina2: vz ? BARVY[c2][2] : null, vzor: vzor && VZORY_CO[vzor] ? vzor : null, darek };
+    KOLEKCE[t].push(id); mam[slot] = (mam[slot] || 0) + 1; uz.add(model + '|' + hl);
+  };
   for (const r of SATNIKY[t].trim().split('\n')) {
-    const [a, styl, bb] = r.split('|').map(x => x.trim()), [slot, model, rod, ...nz] = a.split(' '), nazev = nz.join(' ');
-    for (let b of bb.split(' ')) {
-      const darek = b.endsWith('*'); if (darek) b = b.slice(0, -1);
-      const [hl, d2, d3] = b.split('+'), [c, vz, c2] = hl.split('/'), B = BARVY[c], vzor = vz && VZORY[vz], ko = vzor === 'leopard' ? 'í' : KONC[rod];
-      let n = vzor ? vzor + ko : B[1] + KONC[rod]; if (vzor && (jmena.has(n + nazev) || vz === 'ombre')) n = B[1] + KONC[rod] + (vz === 'ombre' ? '' : ' ' + vzor + ko); jmena.add(n + nazev);
-      const id = [t, model, b.replace(/[/+]/g, '_')].join('.');
-      const barvy = { main: vz ? [B[0], vz, BARVY[c2][0]] : B[0], second: d2 ? BARVY[d2][0] : undefined, accent: d3 ? BARVY[d3][0] : undefined }; for (const k in barvy) if (!barvy[k]) delete barvy[k];
-      VECI[id] = { id, tema: t, slot, model, styl, nazev: nazev === 'malé černé' ? 'Malé černé' : velke(n + ' ' + nazev), barvy, rodina: B[2], rodina2: vz ? BARVY[c2][2] : null, vzor: vzor && VZORY_CO[vzor] ? vzor : null, darek };
-      KOLEKCE[t].push(id);
-    }
+    const [a, styl, bb] = r.split('|').map(x => x.trim()), [slot, model, rod, ...nz] = a.split(' ');
+    for (let b of bb.split(' ')) { const darek = b.endsWith('*'); pridej(slot, model, rod, nz.join(' '), styl, darek ? b.slice(0, -1) : b, darek); }
   }
+  for (const d of dopln(t, mam, uz)) { const s = STRIHY[d.model]; pridej(d.slot, d.model, s.rod, s.nazev, s.styl, d.barva, d.darek, true); }
 }
 export const STYLY = { e: 'elegantní', p: 'pohodlné', r: 'roztomilé', s: 'sportovní', t: 'teplé', o: 'odvážné', k: 'klasické', l: 'letní' };
 export const KATEGORIE = [

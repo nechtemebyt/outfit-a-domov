@@ -10,6 +10,6 @@ if __name__=='__main__':
         for i,a in enumerate(sys.argv[1:]):
             pg=b.new_page(viewport=dict(width=1600,height=1000)); pg.on('console',lambda m:print(m.type,m.text[:300]) if m.type in('error','warning') and 'favicon' not in m.text else None); pg.on('pageerror',lambda e:print('ERR',str(e)[:500]))
             pg.goto(U+'_g.html?'+a); 
-            try: pg.wait_for_function("document.title=='ok'",timeout=90000)
+            try: pg.wait_for_function("document.title=='ok'||document.title.startsWith('chyba')",timeout=90000)
             except Exception as e: print('timeout',a)
-            pg.wait_for_timeout(300); pg.screenshot(path='/home/claude/hra/s_'+str(i)+'.png'); pg.close()
+            print(pg.title()[:300]) if pg.title()!='ok' else None; pg.wait_for_timeout(300); pg.screenshot(path='/home/claude/hra/s_'+str(i)+'.png'); pg.close()

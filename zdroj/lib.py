@@ -409,7 +409,7 @@ class Girl:
         for s,sg in(('l',1),('r',-1)):
             if sleeve is not None:
                 p,n=g.arm(s,sleeve); A[sg]=(p,n); cuts.append((p,n,lambda c,sg=sg:c.x*sg>.12 and c.z<.56 and (c.x*sg>.17)))
-            else: cuts.append(((sg*.128,0,.4),(1,0,0),lambda c,sg=sg:c.x*sg>.05 and c.z>.3))
+            else: cuts.append(((sg*.128,0,.4),(1,0,0),lambda c,sg=sg:c.x*sg>.05 and c.z>.22))
         nz={'crew':.532,'turtle':.60,'v':.52,'scoop':.44,'square':.41,'straight':.385}[neck]
         if open_: nz=.512
         if neck in('crew','turtle'): cuts.append(((0,-.06,nz),(0,-.35 if neck=='crew' else 0,1),lambda c:abs(c.x)<.13 and c.z>.4))

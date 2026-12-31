@@ -1,1 +1,0 @@
-cat _head.py _nove.py _mid.py _telo.py _nove_tasky.py _tail.py > export_postava.py && python3 export_postava.py 2>&1 | grep -E "CHYBA|Error|modelu|line" ; cp data/*.js web/data/; (echo "// ve kterém souboru je který model (vygenerováno)"; echo "export const SKUPINY=$(cat data/skupiny.json);") > web/js/skupiny.js

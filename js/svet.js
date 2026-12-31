@@ -1,6 +1,6 @@
 // Vykreslování: renderer, světla, scény (studio, místa přehlídek, domov), publikum a náhledy věcí
 import * as THREE from '../lib/three.module.min.js';
-import { objekt, material, model, maModel, nacti } from './modely.js';
+import { objekt, material, model, maModel, nacti, chtej } from './modely.js';
 import { POKOJE } from './pokoje.js';
 import { MISTA, STUDIA } from './prostredi.js';
 import { vykresli, velikostEfektu, nalada } from './efekty.js';
@@ -164,10 +164,10 @@ function vyfot(klic, id, barvy, druh) {
   if (/^(ear|hoops)/.test(id)) b.min.x = b.max.x - .05; if (/^(gloves|mittens|bracelets)/.test(id)) b.min.x = b.max.x * .3;
   ns.add(g); const c = b.getCenter(new THREE.Vector3()), r = b.getSize(new THREE.Vector3()), smer = new THREE.Vector3(...(druh === 'veci' ? (r.y < .28 && !KRK.has(id) ? [.5, .5, 1] : [.25, .12, 1]) : druh === 'stena' ? [.15, .05, 1] : druh === 'podlaha' ? [0, 1.1, 1] : [.5, .42, 1])).normalize();
   const vel = Math.max(r.x + r.z * .35, r.y + r.z * (druh === 'veci' ? .2 : .38)) * 1.06; nk.position.copy(c).addScaledVector(smer, vel / 2 / Math.tan(Math.PI / 18) + r.z * .3); nk.lookAt(c); nk.near = .05; nk.far = 60; nk.updateProjectionMatrix();
-  nr.render(ns, nk); ns.remove(g); const u = nr.domElement.toDataURL('image/webp', .9); hotove.set(klic, u); return u;
+  nr.render(ns, nk); ns.remove(g); const u = nr.domElement.toDataURL('image/webp', .9); hotove.set(klic, u); if (hotove.size > 1500) hotove.delete(hotove.keys().next().value); if (druh === 'veci') for (const p of model(id).parts) p.geo.dispose(); return u;
 }
 export function nahled(img, klic, id, barvy, druh = 'veci') { if (hotove.has(klic)) { img.src = hotove.get(klic); return; } fronta.push([img, klic, id, barvy, druh]); }
-export function tikNahledu() { const t = performance.now(), dal = []; while (fronta.length && performance.now() - t < 7) { const q = fronta.shift(), [img, k, id, b, d] = q; if (!img.isConnected) continue; if (!maModel(id)) { dal.push(q); continue; } if (!nr) pripravNahledy(); img.src = hotove.get(k) || vyfot(k, id, b, d); } fronta.push(...dal); }
+export function tikNahledu() { const t = performance.now(), dal = []; while (fronta.length && performance.now() - t < 7) { const q = fronta.shift(), [img, k, id, b, d] = q; if (!img.isConnected) continue; if (!maModel(id)) { if (!q.ceka) { q.ceka = 1; chtej(id)?.catch(() => { q.ceka = 0; }); } dal.push(q); continue; } if (!nr) pripravNahledy(); img.src = hotove.get(k) || vyfot(k, id, b, d); } fronta.push(...dal); }
 /** Portrét postavy do karty zakázky */
 export function portret(klic, postava, barva = '#f9d9de') {
   if (hotove.has(klic)) return hotove.get(klic); if (!nr) pripravNahledy(); const st = postava.stin.visible; postava.stin.visible = false; ns.add(postava.g); postava.g.rotation.y = .22; postava.g.updateMatrixWorld(true);

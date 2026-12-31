@@ -1,7 +1,8 @@
 // Postava: kostra, oblékání, pózy a animace
 import * as THREE from '../lib/three.module.min.js';
-import { model, maModel, material, objekt } from './modely.js';
+import { model, maModel, material, objekt, chtej } from './modely.js';
 import { VECI } from './veci.js';
+import { STRIHY } from './strihy.js';
 import { podstin } from './svet.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z).normalize();
@@ -17,13 +18,17 @@ const POZY = {
 };
 const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v1 = new THREE.Vector3(), e1 = new THREE.Euler();
 // jak se kousky k sobě chovají
-const SUKNE = new Set(['pleat', 'mini', 'midi', 'tutu', 'tiered_mini', 'tiered_midi', 'pencil', 'aline', 'leather_skirt', 'sequin_skirt', 'maxi', 'hilo', 'circle']);
-const SIRE = { ballgown: .80, princess: .72, tutu: .55, circle: .34, hilo: .3, tiered_mini: .3, tiered_midi: .3, tiered_dress: .3, puffdress: .34, folkdress: .34, mermaid: .16, midi: .24, maxi: .26, sundress: .28, wrapdress: .26, gown: .28, offgown: .3, velvetgown: .28, greekgown: .26, haltermaxi: .28, nightgown: .28, pinafore: .24, feather_mini: .26, aline: .24, pleat: .2, santadress: .24, tennis: .22, culottes: .1, partysuit: .08 };
-const DLOUHE = new Set(['trench', 'longcoat', 'furcoat', 'robe', 'coat']), NOHAVICE = new Set(['jumpsuit', 'partysuit', 'onesie', 'dungarees', 'shortalls']), KRATKE = new Set(['shorts', 'hotshorts', 'shortalls', 'culottes']);
-const UZKE = new Set(['slim', 'jeans', 'leggings', 'joggers', 'onesie', 'dungarees']), SIROKE = new Set(['wide', 'flares', 'jumpsuit', 'partysuit', 'cargo']);
-const BOTY = { boots: .206, chunky: .206, kneeboots: .300, rainboots: .215, furboots: .160, ankleboots: .115, hightops: .100 };
-const PODTO = new Set(['dungarees', 'shortalls']), OTEVRENE = new Set(['hilo', 'wrapdress']);
+const mn = t => new Set(t.split(' ')), dleDruhu = (...d) => new Set(Object.values(STRIHY).filter(x => d.includes(x.druh)).map(x => x.model));
+const SUKNE = dleDruhu('suknek', 'sukned'), NOHAVICE = dleDruhu('overaly');
+const SIRE = { ballgown: .80, princess: .72, tutu: .55, corsetdress: .55, rufflegown: .52, tulle_maxi: .46, longsleevegown: .46, tulle_midi: .40, tulledress: .40, teadress: .36, bubble: .36, bubbledress: .36, traingown: .34, capegown: .30, boho: .34, tiered_maxi: .32, circle: .34, skater: .30, hilo: .3, tiered_mini: .3, tiered_midi: .3, tiered_dress: .3, puffdress: .34, folkdress: .34, pleat_maxi: .28, pleat_midi: .22, buttonskirt: .18, wrapskirt: .20, kilt: .16, mermaid: .16, midi: .24, maxi: .26, sundress: .28, sunstrap: .26, slitgown: .26, onegown: .28, wrapdress: .26, gown: .28, offgown: .3, velvetgown: .28, greekgown: .26, haltermaxi: .28, nightgown: .28, pinafore: .24, dungareeskirt: .20, feather_mini: .26, fauxfurdress: .22, polodress: .18, offmini: .18, knitmaxi: .20, aline: .24, pleat: .2, santadress: .24, tennis: .22, culottes: .1, partysuit: .08, romper: .08, palazzo: .08 };
+const DLOUHE = mn('trench longcoat furcoat robe coat duffle parka raincoat cardigan_long kimono cape'), KRATKE = mn('shorts hotshorts shortalls culottes bermuda bikeshorts ruffleshorts romper pjshortset capri'), BEZRUK = mn('vest_puffer vest_fur vest_denim cape boa shawl poncho'), VYSOKE = mn('paperbag palazzo bermuda sequinpants ruffleshorts');
+const UZKE = mn('slim jeans leggings joggers onesie dungarees leatherpants momjeans boilersuit'), SIROKE = mn('wide flares jumpsuit partysuit cargo palazzo paperbag trackpants sequinpants velvetpants tracksuit pjset');
+const BOTY = { boots: .206, chunky: .206, laceboots: .206, kneeboots: .300, overknee: .385, rainboots: .215, cowboy: .215, furboots: .160, ankleboots: .115, hightops: .100 };
+const NEZASTRCIT = mn('peplum tunic babydoll blouse_wrapruf wrap_ballet');
+const PODTO = new Set(['dungarees', 'shortalls']), OTEVRENE = new Set(['hilo', 'wrapdress', 'fringeskirt', 'flapper', 'slitgown']);
 const ZAKLAD = { vrch: ['tank', { main: '#f4ece6' }], spodek: ['shorts', { main: '#e6dcd6' }] };
+
+const bityM = new Map(), bity = id => { if (!bityM.has(id)) bityM.set(id, Uint8Array.from(atob(model(id).meta.skryj || ''), c => c.charCodeAt(0))); return bityM.get(id); }; // plošky těla zakryté oblečením
 
 export class Postava {
   constructor(vzhled, sady) {
@@ -58,7 +63,9 @@ export class Postava {
     this.casti = []; if (this.taska) { this.sit.remove(this.taska); this.taska = null; }
     this.vzhled = vzhled; this.puvodni = sady; this.sady = { ...sady };
     const kuze = { kuze: vzhled.plet }, maska = new Set(), S = this.sady;
-    const obl = {}; for (const s in S) if (S[s] && VECI[S[s]] && maModel(VECI[S[s]].model)) obl[s] = [VECI[S[s]].model, VECI[S[s]].barvy];
+    const obl = {}, chybi = []; for (const s in S) if (S[s] && VECI[S[s]]) { const v = VECI[S[s]]; if (maModel(v.model)) obl[s] = [v.model, v.barvy]; else chybi.push(v.model); }
+    if (PODTO.has(obl.saty?.[0]) && !maModel('tee')) chybi.push('tee');
+    if (chybi.length) { const z = this.zadost = {}; Promise.all(chybi.map(chtej)).then(() => { if (this.zadost === z && !this.zruseno) this.oblec(this.vzhled, this.puvodni); }).catch(() => {}); } else this.zadost = null;
     if (!obl.saty) { obl.vrch ??= ZAKLAD.vrch; obl.spodek ??= ZAKLAD.spodek; }
     const sp = obl.spodek?.[0], st = obl.saty?.[0], bu = obl.bunda?.[0], bo = obl.boty?.[0], sukne = SUKNE.has(sp), dolni = sp || st, sirka = SIRE[dolni] || 0, dlouha = DLOUHE.has(bu);
     if (obl.nohy && !(sukne || KRATKE.has(dolni) || (st && !NOHAVICE.has(st)))) delete obl.nohy;
@@ -67,12 +74,12 @@ export class Postava {
     for (const s in obl) {
       const [id, b] = obl[s]; if (!maModel(id)) continue;
       if (!model(id).parts[0].geo.attributes.skinIndex) { this.taska = objekt(id, b); this.sit.add(this.taska); continue; }
-      const horni = s === 'vrch' || s === 'saty', upr = (s === 'vrch' && sukne) || (horni && bu) || (bu && (s === 'spodek' || s === 'saty')) || (BOTY[bo] && (s === 'spodek' || s === 'saty') && !sukne) || (s === 'boty' && SIROKE.has(dolni)) || s === 'nohy' || (s === 'krk' && bu) || s === 'pod' || s === 'spodek';
+      const horni = s === 'vrch' || s === 'saty', upr = (s === 'vrch' && (sukne || VYSOKE.has(sp))) || (horni && bu) || (bu && (s === 'spodek' || s === 'saty')) || (BOTY[bo] && (s === 'spodek' || s === 'saty') && !sukne) || (s === 'boty' && SIROKE.has(dolni)) || s === 'nohy' || (s === 'krk' && bu) || s === 'pod' || s === 'spodek';
       const ms = this._pridej(id, b, upr ? { vlastni: true } : {});
       if (upr) for (const o of ms) {
         const U = o.material.userData.U; U.pas.value = this.pas; if (s === 'pod') { U.shr.value = .012; U.cut.value = this.pas - .01; }
-        if (s === 'vrch' && sukne && id !== 'peplum') U.cut.value = this.pas - .006;  if (s === 'nohy' && dira) U.dira.value.set(dira[0], 9); if (s === 'spodek' && !sukne) U.shr.value = .008;
-        if (bu) { if (horni) { U.shr.value = .0055; if (bu !== 'bolero') U.ruk.value = .42; } if (s === 'spodek') U.shr.value = sukne ? .010 : .007; if (id === 'nightgown') U.pas.value = this.pas + .20; if (dlouha && (sukne || (s === 'saty' && !NOHAVICE.has(id)))) U.uz.value = sirka > .5 ? .50 : sirka > .2 ? .70 : .84; }
+        if (s === 'vrch' && (sukne || VYSOKE.has(sp)) && !NEZASTRCIT.has(id)) U.cut.value = this.pas - .006;  if (s === 'nohy' && dira) U.dira.value.set(dira[0], 9); if (s === 'spodek' && !sukne) U.bok.value = .05;
+        if (bu) { if (horni) { U.shr.value = .0055; if (bu !== 'bolero' && !BEZRUK.has(bu)) U.ruk.value = .42; } if (s === 'spodek') U.bok.value = .06; if (id === 'nightgown') U.pas.value = this.pas + .20; if (dlouha && (sukne || (s === 'saty' && !NOHAVICE.has(id)))) U.uz.value = sirka > .5 ? .50 : sirka > .2 ? .70 : .84; }
         if (BOTY[bo] && UZKE.has(id)) U.cut.value = BOTY[bo]; if (s === 'boty') U.max.value = .10;
       }
       if (id !== 'tights') maska.add(id);
@@ -83,7 +90,7 @@ export class Postava {
     this._pridej('hair_' + vzhled.vlasy, {}, { vlasy: bl });
     this._pridej('face_' + (vzhled.oblicej || 'usmev'), { brow: '#' + new THREE.Color(bl).multiplyScalar(.5).getHexString() }, kuze);
     // tělo: schovat plošky zakryté oblečením
-    const p = model('body').parts[0], src = p.geo.index.array, pryc = new Set(); maska.forEach(id => (this.M.skryj[id] || []).forEach(x => pryc.add(x)));
+    const p = model('body').parts[0], src = p.geo.index.array, pryc = new Set(); maska.forEach(id => { const b = bity(id); for (let i = 0; i < b.length; i++) if (b[i]) for (let k = 0; k < 8; k++) if (b[i] & (128 >> k)) pryc.add(i * 8 + k); });
     const nove = []; for (let i = 0; i < p.fm.length; i++) if (!pryc.has(p.fm[i])) nove.push(src[i * 3], src[i * 3 + 1], src[i * 3 + 2]);
     const g = new THREE.BufferGeometry(); for (const a in p.geo.attributes) g.setAttribute(a, p.geo.attributes[a]); g.setIndex(nove);
     const o = new THREE.SkinnedMesh(g, material(p.m, {}, { skin: true, vlastni: !!dira, ...kuze })); if (dira) o.material.userData.U.dira.value.set(...dira); o.frustumCulled = false; o.castShadow = o.receiveShadow = true; o.userData.vlastniGeo = true;
@@ -126,5 +133,5 @@ export class Postava {
       this.taska.position.copy(v1); this.taska.rotation.set(krok * .18 + Math.sin(t * 1.5) * .02, 1.25, 0);
     }
   }
-  zrus() { this.g.parent?.remove(this.g); for (const o of this.casti) if (o.userData.vlastniGeo) o.geometry.dispose(); this.kostra.dispose(); }
+  zrus() { this.zruseno = true; this.g.parent?.remove(this.g); for (const o of this.casti) if (o.userData.vlastniGeo) o.geometry.dispose(); this.kostra.dispose(); }
 }

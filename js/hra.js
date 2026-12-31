@@ -1,14 +1,16 @@
 // Hlavní řízení hry: stav, obrazovky a ovládání
-import { nacti } from './modely.js';
+import { nacti, chtej } from './modely.js';
+import { BARVY_F, filtruj, prazdny, pocetFiltru, skupiny } from './hledani.js';
 import * as Svet from './svet.js';
 import { Postava } from './postava.js';
-import { VECI, KOLEKCE, STYLY, KATEGORIE, TEMATA, STUDIO, ZAKAZNICE, JA, PLETE, VLASY, BARVY_VLASU, POKOJE } from './veci.js';
+import { VECI, KOLEKCE, STYLY, KATEGORIE, DRUHY, VZORY_CO, TEMATA, STUDIO, ZAKAZNICE, JA, PLETE, VLASY, BARVY_VLASU, POKOJE } from './veci.js';
 import { ohodnot, soupelky, zakazky, prani, splneno, textPrani, moje, darky, nahodny, oblecena, CILE, novyCil, sady2veci } from './pravidla.js';
 import { zvuk, nastavZvuk } from './zvuk.js';
 
 const $ = (s, k = document) => k.querySelector(s), ui = $('#ui');
 const IK = {
   mince: '<circle cx="12" cy="12" r="8.500"/><path d="M12 8v8M9.500 10h5M9.500 14h5"/>', hvezda: '<path d="M12 3l2.700 5.700 6.300.8-4.600 4.300 1.200 6.200L12 17l-5.600 3 1.200-6.200L3 9.500l6.300-.8z"/>', srdce: '<path d="M12 20S4 15 4 9.500A4.300 4.300 0 0 1 12 7a4.300 4.300 0 0 1 8 2.500C20 15 12 20 12 20z"/>',
+  lupa: '<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/>', filtr: '<path d="M4 7h16M7 12h10M10 17h4"/>',
   zpet: '<path d="M15 5l-7 7 7 7"/>', sipka: '<path d="M5 12h14M13 6l6 6-6 6"/>', ok: '<path d="M5 12.500l4.500 4.500L19 7.500"/>', plus: '<path d="M12 5v14M5 12h14"/>', stetec: '<path d="M4 20c3 0 5-1 5-4a3 3 0 0 0-5-1c-1 1 0 3-1 4zM9 14L19 4l1.500 1.500L11 16"/>',
   nastav: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.200"/><circle cx="8" cy="17" r="2.200"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', saty: '<path d="M9 3l1 3h4l1-3M10 6l-1 5-4 9h14l-4-9-1-5"/>', seznam: '<path d="M8 4h8v3H8zM6 5H5v16h14V5h-1M9 12h6M9 16h4"/>',
   dvere: '<path d="M6 21V4h12v17M4 21h16M14.500 12.500v.1"/>', svlec: '<path d="M4 12a8 8 0 1 0 2.500-5.800M4 4v4h4"/>', dum: '<path d="M4 11l8-7 8 7M6 10v10h12V10M10 20v-6h4v6"/>', nahoru: '<path d="M12 19V5M6 11l6-6 6 6"/>', kostka: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.500 8.500v.1M15.500 15.500v.1M12 12v.1M15.500 8.500v.1M8.500 15.500v.1"/>', darek: '<path d="M4 9h16v4H4zM5.500 13v7h13v-7M12 9v11M12 9C9 9 7 7.500 8 5.500S12 6 12 9c0-3 3-5.500 4-3.500S15 9 12 9z"/>', studio: '<path d="M4 10l1.500-5h13L20 10M4 10a2.700 2.700 0 0 0 5.300 0 2.700 2.700 0 0 0 5.400 0 2.700 2.700 0 0 0 5.300 0M5.500 13v7h13v-7M10 20v-4h4v4"/>',
@@ -16,7 +18,7 @@ const IK = {
 const ik = (k, pl = '') => `<svg class="i ${pl}" viewBox="0 0 24 24" aria-hidden="true">${IK[k]}</svg>`;
 const desetina = n => n.toFixed(1).replace('.', ','), cislo = n => Math.round(n).toLocaleString('cs-CZ');
 const sklon = (n, a, b, c) => `${n} ${n === 1 ? a : n > 1 && n < 5 ? b : c}`;
-const tema = id => TEMATA.find(t => t.id === id), osoba = j => ZAKAZNICE.find(z => z.jmeno === j), vyber = a => a[Math.floor(Math.random() * a.length)];
+const tema = id => TEMATA.find(t => t.id === id), osoba = j => ZAKAZNICE.find(z => z.jmeno === j), vyber = a => a[Math.floor(Math.random() * a.length)], velke = s => s[0].toUpperCase() + s.slice(1);
 
 // ---------------------------------------------------------------- stav a ukládání
 const KLIC = 'outfit-a-domov-2', STARY = 'outfit-a-domov-1', CENA = 90; // CENA = mince za jeden „díl“ nábytku
@@ -39,7 +41,7 @@ const splnenyCil = c => c.mam >= c.n;
 
 // ---------------------------------------------------------------- pomůcky
 let kus = []; // konfety
-let obr = {}, postavy = [], casovace = [], satnikyHotove = false;
+let obr = {}, postavy = [], casovace = [];
 const portretni = () => innerHeight > innerWidth;
 const po = (ms, f) => { const t = setTimeout(f, ms); casovace.push(t); return t; };
 function prepni(jm, def) { obr.konec?.(); kus = []; casovace.forEach(clearTimeout); casovace = []; postavy.forEach(p => p.zrus()); postavy = []; ui.innerHTML = ''; ui.className = jm; Svet.nastavTempo(5); obr = { jm, ...def }; }
@@ -101,8 +103,8 @@ function satna(zak) {
   const ja = !zak, t = zak && tema(zak.tema), o = ja ? S.ja : osoba(zak.kdo); let kolekce = ja ? (S.jaKolekce && tema(S.jaKolekce)?.uroven <= S.uroven ? S.jaKolekce : 'skola') : zak.tema;
   let sady = ja ? { ...S.jaSady } : S.rozdelano?.tema === zak.tema && S.rozdelano?.kdo === zak.kdo ? { ...S.rozdelano.sady } : {}, kat = ja ? 'vzhled' : null;
   priblizeni = 1; prepni('satna', { vel: () => kameraSatna(), zpet: () => studio() });
-  ui.innerHTML = `<div class="hore"><button class="kul" id="zpet" aria-label="Zpět do studia">${ik('zpet')}</button><div class="karta zadani">${ja ? '<h1>Moje postava</h1><p>Takhle budeš chodit po studiu i doma.</p>' : `<h1>${t.nazev}</h1><p>${o.jmeno}: „${t.prosby[zak.prosba % t.prosby.length]}“</p><ul class="prani" aria-label="Přání">${zak.prani.map(p => `<li>${ik('ok')}<span>${textPrani(p)}</span></li>`).join('')}</ul>`}</div>${penize()}</div>
-    <section class="panel karta">${ja ? '<div class="kolekce"><label for="kol">Kolekce</label><select id="kol"></select></div>' : ''}<div class="zalozky" role="tablist"></div><div class="mrizka"></div><div class="pata"><button class="btn" id="dal"></button></div></section>
+  ui.innerHTML = `<div class="hore"><button class="kul" id="zpet" aria-label="Zpět do studia">${ik('zpet')}</button><div class="karta zadani">${ja ? '<h1>Moje postava</h1><p>Takhle budeš chodit po studiu i doma.</p>' : `<h1>${t.nazev}</h1><p>${o.jmeno}: „${t.prosby[zak.prosba % t.prosby.length]}“</p><ul class="prani" aria-label="Přání">${zak.prani.map((p, i) => `<li><button data-i="${i}" title="Ukázat v šatníku">${ik('ok')}<span>${textPrani(p)}</span></button></li>`).join('')}</ul>`}</div>${penize()}</div>
+    <section class="panel karta">${ja ? '<div class="kolekce"><label for="kol">Kolekce</label><select id="kol"></select></div>' : ''}<div class="hled"><label class="pole">${ik('lupa')}<input id="q" type="search" placeholder="Hledat, třeba modré šaty" aria-label="Hledat v šatníku" autocomplete="off" enterkeyhint="search"></label><button class="volba" id="ff" aria-expanded="false">${ik('filtr')}<span>Filtry</span><b hidden></b></button></div><div class="zalozky" role="tablist"></div><div class="druhy"></div><div class="stav" aria-live="polite"></div><div class="telo"><div class="mrizka"></div><div class="filtry" hidden></div></div><div class="pata"><button class="btn" id="dal"></button></div></section>
     <div class="toc"><button class="kul" id="kostka" aria-label="Náhodný outfit" title="Náhodný outfit">${ik('kostka')}</button><button class="kul" id="svlec" aria-label="Svléknout všechno" title="Svléknout všechno">${ik('svlec')}</button></div>`;
   const sc = Svet.studio(S.uroven), p = pridej(new Postava(o, sady), 0, sc.userData.y, 0, 0); p.poza = 'mava'; po(1500, () => { p.poza = 'stoj'; }); if (zak) Svet.nactiMisto(zak.tema).catch(() => {});
   const zal = $('.zalozky'), mr = $('.mrizka'), dal = $('#dal'); let splMin = 0;
@@ -111,19 +113,52 @@ function satna(zak) {
     dal.disabled = !hot; dal.innerHTML = hot ? `Jdeme ven${ik('sipka')}` : 'Vyber šaty, nebo svršek a spodek';
   };
   const nasad = () => { p.oblec(o, sady); p.tik(0); if (ja) S.jaSady = { ...sady }; else S.rozdelano = { ...zak, sady: { ...sady } }; uloz(); pata(); };
-  const stavKarty = b => { const v = VECI[b.dataset.id]; b.setAttribute('aria-pressed', sady[v.slot] === v.id); b.classList.toggle('novy', !!S.nove[v.id]); };
-  const kateg = () => KATEGORIE.filter(k => moje(kolekce, S.darky).some(i => k[2].includes(VECI[i].slot)));
+  const F = prazdny(), stavKarty = b => { const v = VECI[b.dataset.id]; if (!v) return; b.setAttribute('aria-pressed', sady[v.slot] === v.id); b.classList.toggle('novy', !!S.nove[v.id]); };
+  const vse = () => moje(kolekce, S.darky), kateg = () => KATEGORIE.filter(k => vse().some(i => k[2].includes(VECI[i].slot))), vZalozce = () => { const k = KATEGORIE.find(k => k[0] === kat); return F.q || !k ? vse() : vse().filter(i => k[2].includes(VECI[i].slot)); };
+  const videt = new IntersectionObserver(l => { for (const e of l) if (e.isIntersecting) { videt.unobserve(e.target); const v = VECI[e.target.dataset.id]; Svet.nahled($('img', e.target), v.id, v.model, v.barvy); } }, { root: mr, rootMargin: '260px 0px' }); obr.konec = () => videt.disconnect();
+  const obnovK = () => { for (const x of mr.children) if (x.dataset.id) stavKarty(x); };
+  const chip = (text, zap, f, extra = '') => { const b = document.createElement('button'); b.className = 'chipf'; b.innerHTML = text + extra; b.setAttribute('aria-pressed', zap); b.onclick = () => { zvuk('klik'); f(); }; return b; };
+  const zalozka = (k, scroll = true) => { kat = k; F.druh = null; if (k === 'vzhled') zrusF(); vyska = { hlava: .42, sperky: .3, boty: -.55, spodek: -.2, vrch: .12, taska: -.1 }[k] || 0; kameraSatna(); ukaz(scroll); };
+  const zrusF = () => { Object.assign(F, prazdny()); const q = $('#q'); if (q) q.value = ''; };
   const ukaz = () => {
-    const K = kateg(); if (!kat || (kat !== 'vzhled' && !K.some(k => k[0] === kat))) kat = K[0][0] === 'saty' && moje(kolekce, S.darky).filter(i => VECI[i].slot === 'saty').length < 5 ? K[1][0] : K[0][0];
-    zal.innerHTML = ''; for (const [k, n, sl] of [...(ja ? [['vzhled', 'Vzhled', []]] : []), ...K]) { const b = document.createElement('button'); b.textContent = n; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', k === kat); if (moje(kolekce, S.darky).some(i => S.nove[i] && sl.includes(VECI[i].slot))) b.classList.add('tecka'); b.onclick = () => { kat = k; zvuk('klik'); ukaz(); vyska = { hlava: .42, sperky: .3, boty: -.55, spodek: -.2, vrch: .12, taska: -.1 }[k] || 0; kameraSatna(); }; zal.append(b); if (k === kat) requestAnimationFrame(() => { zal.scrollLeft = b.offsetLeft - zal.clientWidth / 2 + b.offsetWidth / 2; }); }
-    mr.innerHTML = ''; mr.scrollTop = 0; if (kat === 'vzhled') return vzhled(); const sl = K.find(k => k[0] === kat)[2];
-    for (const v of moje(kolekce, S.darky).map(i => VECI[i]).filter(v => sl.includes(v.slot)).sort((a, b) => (S.nove[b.id] || 0) - (S.nove[a.id] || 0) || sl.indexOf(a.slot) - sl.indexOf(b.slot))) {
-      const b = document.createElement('button'); b.className = 'vec' + (v.darek ? ' lux' : ''); b.dataset.id = v.id; b.innerHTML = `<img alt="" loading="lazy"><b>${v.nazev}</b><em>${[...v.styl].map(k => STYLY[k]).join(', ')}</em>`; mr.append(b); stavKarty(b); Svet.nahled($('img', b), v.id, v.model, v.barvy);
-      b.onclick = () => {
-        delete S.nove[v.id]; if (sady[v.slot] === v.id) { delete sady[v.slot]; zvuk('svlec'); } else { sady[v.slot] = v.id; if (v.slot === 'saty') { delete sady.vrch; delete sady.spodek; } if (v.slot === 'vrch' || v.slot === 'spodek') delete sady.saty; zvuk('oblec'); p.poskoc(); p.poza = ['bok', 'stoj', 'mava', 'stydi'][Math.floor(Math.random() * 4)]; clearTimeout(obr.t); obr.t = po(1700, () => { p.poza = 'stoj'; }); }
-        nasad(); for (const x of mr.children) stavKarty(x);
-      };
+    const K = kateg(); if (!kat || (kat !== 'vzhled' && !K.some(k => k[0] === kat))) kat = K[0][0] === 'saty' && vse().filter(i => VECI[i].slot === 'saty').length < 5 ? K[1][0] : K[0][0]; const obl = kat === 'vzhled' && !F.q;
+    zal.innerHTML = ''; for (const [k, n, sl] of [...(ja ? [['vzhled', 'Vzhled', []]] : []), ...K]) { const b = document.createElement('button'); b.textContent = n; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', k === kat && !F.q); if (vse().some(i => S.nove[i] && sl.includes(VECI[i].slot))) b.classList.add('tecka'); b.onclick = () => { zvuk('klik'); if (F.q) { F.q = ''; $('#q').value = ''; } zalozka(k); }; zal.append(b); if (k === kat) requestAnimationFrame(() => { zal.scrollLeft = b.offsetLeft - zal.clientWidth / 2 + b.offsetWidth / 2; }); }
+    seznam();
+  };
+  const seznam = () => {
+    const obl = kat === 'vzhled' && !F.q, dr = $('.druhy'), st = $('.stav'), panel = $('.panel'); panel.classList.toggle('bezfiltru', obl); videt.disconnect(); mr.innerHTML = ''; mr.scrollTop = 0; dr.innerHTML = st.innerHTML = ''; if (obl) return vzhled();
+    const zdroj = vZalozce(), ids = filtruj(zdroj, F, S), bezD = filtruj(zdroj, F, S, 'druh'), D = Object.keys(DRUHY).filter(d => bezD.some(i => VECI[i].druh === d) || d === F.druh);
+    if (D.length > 1) { dr.append(chip('Vše', !F.druh, () => { F.druh = null; seznam(); }, ` <i>${bezD.length}</i>`)); for (const d of D) dr.append(chip(DRUHY[d], F.druh === d, () => { F.druh = F.druh === d ? null : d; seznam(); }, ` <i>${bezD.filter(i => VECI[i].druh === d).length}</i>`)); }
+    const n = pocetFiltru(F) - (F.druh ? 1 : 0), c = $('#ff b'); c.hidden = !n; c.textContent = n; const pocet = document.createElement('span'); pocet.textContent = sklon(ids.length, 'kousek', 'kousky', 'kousků') + (F.q ? ' v celém šatníku' : ''); if (n || F.q) st.append(pocet);
+    const pryc = (t, f) => { const b = document.createElement('button'); b.className = 'pryc'; b.innerHTML = t + ik('x'); b.setAttribute('aria-label', 'Zrušit filtr'); b.onclick = () => { zvuk('klik'); f(); seznam(); if (!$('.filtry').hidden) kresliF(); }; st.append(b); };
+    for (const b of F.barvy) { const [, nz, h] = BARVY_F.find(x => x[0] === b); pryc(`<i style="background:${h}"></i>${nz}`, () => { F.barvy = F.barvy.filter(x => x !== b); }); } if (F.bez) pryc('Bez: ' + BARVY_F.find(x => x[0] === F.bez)[1].toLowerCase(), () => { F.bez = null; }); if (F.vzor) pryc(F.vzor === 'hladke' ? 'Bez vzoru' : velke(VZORY_CO[F.vzor]), () => { F.vzor = null; }); if (F.styl) pryc(velke(STYLY[F.styl]), () => { F.styl = null; }); if (F.jen) pryc('Z dárků', () => { F.jen = null; });
+    if (!ids.length) { const e = document.createElement('div'); e.className = 'nic'; e.innerHTML = '<b>Tady nic takového není.</b><p>Zkus jiné slovo nebo zruš některý filtr.</p>'; const b = document.createElement('button'); b.className = 'volba'; b.textContent = 'Zrušit hledání a filtry'; b.onclick = () => { zvuk('klik'); zrusF(); ukaz(); }; e.append(b); mr.append(e); return; }
+    const G = skupiny(ids, S.nove); if (F.q) G.sort((a, b) => b[1].length - a[1].length); for (const [k, l] of G) {
+      if (G.length > 1) { const h = document.createElement('h2'); h.className = 'skup'; h.innerHTML = `${k === 'nove' ? 'Nové z dárků' : DRUHY[k]} <i>${l.length}</i>`; mr.append(h); }
+      for (const id of l) {
+        const v = VECI[id], b = document.createElement('button'); b.className = 'vec' + (v.darek ? ' lux' : ''); b.dataset.id = id; b.innerHTML = `<img alt=""><b>${v.nazev}</b><em>${[...v.styl].map(k => STYLY[k]).join(', ')}</em>`; mr.append(b); stavKarty(b); videt.observe(b);
+        b.onclick = () => {
+          delete S.nove[id]; if (sady[v.slot] === id) { delete sady[v.slot]; zvuk('svlec'); } else { sady[v.slot] = id; if (v.slot === 'saty') { delete sady.vrch; delete sady.spodek; } if (v.slot === 'vrch' || v.slot === 'spodek') delete sady.saty; zvuk('oblec'); p.poskoc(); p.poza = ['bok', 'stoj', 'mava', 'stydi'][Math.floor(Math.random() * 4)]; clearTimeout(obr.t); obr.t = po(1700, () => { p.poza = 'stoj'; }); }
+          nasad(); obnovK();
+        };
+      }
     }
+  };
+  const kresliF = () => { // panel s filtry
+    const e = $('.filtry'), zdroj = vZalozce(); e.innerHTML = ''; const cast = (nad, kusy) => { if (!kusy.length) return; const h = document.createElement('h2'); h.textContent = nad; const d = document.createElement('div'); d.className = 'rada'; d.append(...kusy); e.append(h, d); }, zm = f => () => { f(); seznam(); kresliF(); };
+    const pB = filtruj(zdroj, F, S, 'barvy'), pV = filtruj(zdroj, F, S, 'vzor'), pS = filtruj(zdroj, F, S, 'styl');
+    cast('Barva', BARVY_F.filter(([b]) => F.barvy.includes(b) || pB.some(i => VECI[i].rodina === b)).map(([b, nz, h]) => { const k = document.createElement('button'); k.className = 'barva'; k.style.background = h; k.title = nz; k.setAttribute('aria-label', nz); k.setAttribute('aria-pressed', F.barvy.includes(b)); k.onclick = () => { zvuk('klik'); zm(() => { F.barvy = F.barvy.includes(b) ? F.barvy.filter(x => x !== b) : [...F.barvy, b]; if (F.bez === b) F.bez = null; })(); }; return k; }));
+    cast('Vzor', [['hladke', 'Bez vzoru'], ...Object.entries(VZORY_CO).map(([k, n]) => [k, velke(n)])].filter(([k]) => F.vzor === k || (k === 'hladke' ? pV.some(i => !VECI[i].vzor) && pV.some(i => VECI[i].vzor) : pV.some(i => VECI[i].vzor === k))).map(([k, n]) => chip(n, F.vzor === k, zm(() => { F.vzor = F.vzor === k ? null : k; }))));
+    cast('Styl', Object.keys(STYLY).filter(k => F.styl === k || pS.some(i => VECI[i].styl.includes(k))).map(k => chip(velke(STYLY[k]), F.styl === k, zm(() => { F.styl = F.styl === k ? null : k; })))); if (zdroj.some(i => VECI[i].darek)) cast('Ostatní', [chip('Jen z dárků', F.jen === 'darek', zm(() => { F.jen = F.jen ? null : 'darek'; }))]);
+    const d = document.createElement('div'); d.className = 'fpata'; const z = document.createElement('button'); z.className = 'volba'; z.textContent = 'Zrušit vše'; z.onclick = () => { zvuk('klik'); const q = F.q; zrusF(); F.q = q; $('#q').value = q; seznam(); kresliF(); }; const o = document.createElement('button'); o.className = 'volba ano'; o.textContent = `Ukázat ${sklon(filtruj(zdroj, F, S).length, 'kousek', 'kousky', 'kousků')}`; o.onclick = () => { zvuk('klik'); otevriF(false); }; d.append(z, o); e.append(d);
+  };
+  const otevriF = o => { $('.filtry').hidden = !o; $('#ff').setAttribute('aria-expanded', o); $('.panel').classList.toggle('sfiltry', o); if (o) kresliF(); };
+  /** Ťuknutí na přání zákaznice nastaví šatník tak, aby ukázal vhodné kousky. */
+  const najdiPrani = q => {
+    zrusF(); otevriF(false); const zSlotu = s => KATEGORIE.find(k => k[2].includes(s))[0], hl = ['saty', 'vrch', 'spodek', 'bunda'].includes(kat) ? kat : 'saty'; let k = kat;
+    if (q.d === 'barva') { F.barvy = [q.h]; k = hl; } if (q.d === 'nechci') F.bez = q.h; if (q.d === 'styl') F.styl = q.h; if (q.d === 'vzor') { F.vzor = q.h; k = hl; } if (q.d === 'doplnky') k = ['hlava', 'sperky', 'taska'].find(x => !KATEGORIE.find(y => y[0] === x)[2].some(s => sady[s])) || 'hlava';
+    let d = null; if (q.d === 'druh') { d = q.h; k = zSlotu(VECI[KOLEKCE[kolekce].find(i => VECI[i].druh === d)].slot); } if (q.d === 'kus') k = ['sukne', 'kalhoty'].includes(q.h) ? 'spodek' : zSlotu(q.h);
+    kat = k; if ((q.d === 'barva' || q.d === 'vzor' || q.d === 'styl') && !filtruj(vZalozce(), F, S).length) k = kateg().map(x => x[0]).find(x => { kat = x; return filtruj(vZalozce(), F, S).length; }) || k; zalozka(k); if (d || q.h === 'sukne') { F.druh = d || 'suknek'; seznam(); } if (q.d === 'kus' && !['saty', 'sukne', 'kalhoty', 'bunda', 'taska'].includes(q.h)) { const D = [...new Set(vse().filter(i => VECI[i].slot === q.h).map(i => VECI[i].druh))]; if (D.length === 1) { F.druh = D[0]; seznam(); } }
   };
   const vzhled = () => {
     const d = document.createElement('div'); d.className = 'vzhled'; const zm = (k, h) => { S.ja[k] = h; zvuk('oblec'); nasad(); ukaz(); };
@@ -132,18 +167,18 @@ function satna(zak) {
     const vol = (k, l) => l.map(([h, n]) => { const b = document.createElement('button'); b.className = 'volba'; b.textContent = n; b.setAttribute('aria-pressed', S.ja[k] === h); b.onclick = () => zm(k, h); return b; });
     rada('Obličej', vol('oblicej', [['usmev', 'Úsměv'], ['knoflik', 'Knoflík']])); rada('Pleť', bar('plet', PLETE)); rada('Účes', vol('vlasy', VLASY)); rada('Barva vlasů', bar('barvaVlasu', BARVY_VLASU)); mr.append(d);
   };
-  if (ja) { const s = $('#kol'); for (const q of TEMATA.filter(q => q.uroven <= S.uroven)) s.add(new Option(`${q.nazev} (${moje(q.id, S.darky).length})`, q.id, false, q.id === kolekce)); s.onchange = () => { kolekce = S.jaKolekce = s.value; if (kat === 'vzhled') kat = null; uloz(); ukaz(); }; }
-  $('#zpet').onclick = () => { zvuk('klik'); studio(); }; const obnovK = () => { if (kat !== 'vzhled') for (const x of mr.children) stavKarty(x); };
+  if (ja) { const s = $('#kol'); for (const q of TEMATA.filter(q => q.uroven <= S.uroven)) s.add(new Option(`${q.nazev} (${moje(q.id, S.darky).length})`, q.id, false, q.id === kolekce)); s.onchange = () => { kolekce = S.jaKolekce = s.value; if (kat === 'vzhled') kat = null; F.druh = null; uloz(); ukaz(); }; }
+  $('#zpet').onclick = () => { zvuk('klik'); studio(); }; let cekQ; $('#q').oninput = e => { clearTimeout(cekQ); cekQ = po(140, () => { const bylo = F.q; F.q = e.target.value.trim(); F.druh = null; if (!bylo !== !F.q) ukaz(); else seznam(); if (!$('.filtry').hidden) kresliF(); }); }; $('#q').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); }; $('#ff').onclick = () => { zvuk('klik'); otevriF($('.filtry').hidden); };
+  for (const b of ui.querySelectorAll('.prani button')) b.onclick = () => { zvuk('klik'); najdiPrani(zak.prani[+b.dataset.i]); };
   $('#svlec').onclick = () => { sady = {}; zvuk('svlec'); nasad(); obnovK(); }; $('#kostka').onclick = () => { sady = nahodny(kolekce, moje(kolekce, S.darky), true); zvuk('oblec'); p.poskoc(); nasad(); obnovK(); };
-  dal.onclick = async () => { if (ja) { zvuk('klik'); uloz(); return studio(); } if (!oblecena(sady)) return; zvuk('klik'); dal.disabled = true; const h = cekej(`Cesta: ${t.kde}`); try { await Svet.nactiMisto(zak.tema); } catch { h(); dal.disabled = false; return hlaska('Místo se nepodařilo načíst. Zkontroluj připojení a zkus to znovu.'); } setTimeout(() => prehlidka(zak, sady), 30); };
+  dal.onclick = async () => { if (ja) { zvuk('klik'); uloz(); return studio(); } if (!oblecena(sady)) return; zvuk('klik'); dal.disabled = true; const h = cekej(`Cesta: ${t.kde}`); const souper = soupelky(zak, S.kolo, S.uroven, sady); try { await Promise.all([Svet.nactiMisto(zak.tema), ...[sady, ...souper.map(q => q.sady)].flatMap(q => sady2veci(q).map(v => chtej(v.model)))]); } catch { h(); dal.disabled = false; return hlaska('Místo se nepodařilo načíst. Zkontroluj připojení a zkus to znovu.'); } setTimeout(() => prehlidka(zak, sady, souper), 30); };
   obr.tah = dx => { p.g.rotation.y += dx * .011; obr.setr = dx * .011; }; obr.kolo = d => { priblizeni = Math.max(1, Math.min(2.6, priblizeni * (1 - d * .0012))); kameraSatna(); };
   obr.tik = () => { if (obr.setr && !drzi) { p.g.rotation.y += obr.setr; obr.setr *= .92; } }; ukaz(); pata(); vyska = 0; kameraSatna(true); requestAnimationFrame(() => kameraSatna(true));
-  if (!satnikyHotove) { mr.classList.add('nacita'); poNacteni.push(() => mr.classList.remove('nacita')); }
 }
 
 // ---------------------------------------------------------------- přehlídka
-function prehlidka(zak, sady) {
-  const t = tema(zak.tema), hist = S.historie[zak.tema] || [], ja = { osoba: osoba(zak.kdo), sady, body: ohodnot(sady, zak, hist), ja: true }, souper = soupelky(zak, S.kolo, S.uroven, sady), poradi = [souper[1], souper[0], ja];
+function prehlidka(zak, sady, souper) {
+  const t = tema(zak.tema), hist = S.historie[zak.tema] || [], ja = { osoba: osoba(zak.kdo), sady, body: ohodnot(sady, zak, hist), ja: true }, poradi = [souper[1], souper[0], ja];
   prepni('prehlidka', { vel: () => kameraMolo() }); const sc = Svet.misto(t.id), U = sc.userData; U.podium.visible = false; U.lide.n = publikum(); U.lide.rozestup = 0; U.lide.nadseni = .35;
   ui.innerHTML = `<div class="blesk"></div><div class="hore"><div class="karta misto"><h1>${t.kde}</h1><span>${t.nazev}</span></div><button class="btn sv" id="preskoc" style="margin-left:auto">Přeskočit${ik('sipka')}</button></div><div class="ohlas karta" aria-live="polite"></div>`;
   let z = 0, akt = null, i = -1, faze = 0, cas = 0; const bl = $('.blesk'), ohlas = $('.ohlas'), P0 = -2.3;
@@ -278,27 +313,23 @@ addEventListener('keydown', e => { if (e.key === 'Escape') { const c = $('.clona
 addEventListener('resize', () => { obr.vel?.(); });
 
 // ---------------------------------------------------------------- smyčka a start
-let minule = 0, snimku = 0, soucet = 0, mereno = false; const poNacteni = [];
+let minule = 0, snimku = 0, soucet = 0, mereno = false;
 function smycka(n) {
   requestAnimationFrame(smycka); const skut = (n - minule) / 1000, dt = Math.min(.05, skut || .016); minule = n;
-  if (!mereno && satnikyHotove && obr.jm && document.visibilityState === 'visible' && skut < 1) { snimku++; if (snimku > 90) soucet += skut; if (snimku === 210) { mereno = true; if (soucet / 120 > .034 && S.kvalita === 'auto') Svet.nastavKvalitu('nizka'); } }
+  if (!mereno && obr.jm && document.visibilityState === 'visible' && skut < 1) { snimku++; if (snimku > 90) soucet += skut; if (snimku === 210) { mereno = true; if (soucet / 120 > .034 && S.kvalita === 'auto') Svet.nastavKvalitu('nizka'); } }
   for (const p of postavy) p.tik(dt); obr.tik?.(dt); Svet.kresli(dt); Svet.tikNahledu(); kresliKonfety(dt);
 }
-async function nactiSatniky() { // velké soubory s oblečením se dotahují na pozadí
-  for (const i of [4, 3, 1, 2]) { for (let k = 0; ; k++) { try { await nacti(`../data/odevy${i}.js`); break; } catch (e) { if (k > 2) throw e; await new Promise(r => setTimeout(r, 1500)); } } for (const p of postavy) p.oblec(p.vzhled, p.puvodni); }
-  satnikyHotove = true; poNacteni.forEach(f => f()); Svet.nactiStudio(Math.min(4, S.uroven + 1)).catch(() => {});
-}
 async function spust() {
-  const pr = $('#pruh'), st = $('#start'), C = { zaklad: [5, 55], doplnky: [60, 10], dum: [70, 22] };
+  const pr = $('#pruh'), st = $('#start'), C = { zaklad: [5, 60], dum: [65, 27] };
   try {
     for (const k in C) await nacti(`../data/${k}.js`, h => { pr.style.width = C[k][0] + h * C[k][1] + '%'; });
     Svet.start(pl); if (S.kvalita === 'nizka') Svet.nastavKvalitu('nizka'); await Svet.nactiStudio(S.uroven); studio(); ui.style.visibility = 'hidden'; requestAnimationFrame(smycka);
     st.innerHTML = `<button class="btn" id="hrat">${S.kolo ? 'Pokračovat' : 'Hrát'}${ik('sipka')}</button>`; const h = $('#hrat'); h.focus({ preventScroll: true });
     h.onclick = () => { zvuk('klik'); $('#uvod').classList.add('pryc'); $('#uvod').inert = true; ui.style.visibility = ''; kameraStudio(); if (prevedeno) { hlaska('Vítej zpátky! Domov i postava ti zůstaly a hvězdy jsme vyměnili za mince.'); prevedeno = false; uloz(); } else if (!S.kolo && !S.rozdelano) vyberZakazky(); };
-    nactiSatniky().catch(e => { console.error(e); hlaska('Část šatníku se nepodařilo načíst. Zkus stránku obnovit.'); });
+    Svet.nactiStudio(Math.min(4, S.uroven + 1)).catch(() => {});
   } catch (e) {
     console.error(e); st.innerHTML = `<p><b>Hru se nepodařilo spustit.</b> Zkus stránku načíst znovu. Prohlížeč musí mít zapnutou 3D grafiku (WebGL).</p>`;
   }
 }
-window.__hra = { get S() { return S; }, set S(x) { S = x; }, domov, studio, satna, prehlidka, uloz, get obr() { return obr; }, get hotove() { return satnikyHotove; } };
+window.__hra = { get S() { return S; }, set S(x) { S = x; }, domov, studio, satna, prehlidka, uloz, get obr() { return obr; } };
 spust();

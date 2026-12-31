@@ -1,5 +1,6 @@
 // Přání zákaznic, bodování outfitů, soupeřky, zakázky a cíle
 import { VECI, KOLEKCE, TEMATA, ZAKAZNICE, STYLY, RODINY, VZORY_CO } from './veci.js';
+import { STRIHY } from './strihy.js';
 
 const omez = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), vyber = a => a[Math.floor(Math.random() * a.length)], michej = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]);
 const HLAVNI = ['saty', 'vrch', 'spodek', 'bunda'], DOPLNKY = ['taska', 'hlava', 'krk', 'oci', 'usi', 'ruce', 'nohy'];
@@ -13,7 +14,8 @@ const KUSY = {
   bunda: ['Něco přes ramena, ať mi není zima', s => !!s.bunda], hlava: ['Něco na hlavu', s => !!s.hlava], oci: ['K tomu brýle', s => !!s.oci], krk: ['Něco kolem krku', s => !!s.krk], taska: ['Něco do ruky', s => !!s.taska],
   nohy: ['Punčochy nebo ponožky', s => !!s.nohy], ruce: ['Něco na ruce', s => !!s.ruce], usi: ['Náušnice', s => !!s.usi],
 };
-export const SUKNE = /pleat|mini$|midi|tutu|pencil|aline|leather_skirt|sequin_skirt|maxi$|hilo|circle/;
+export const SUKNE = { test: m => /^sukne[kd]/.test(STRIHY[m]?.druh || '') };
+const DRUH_CO = { tricka: 'tričko', topy: 'top nebo tílko', halenky: 'halenku', kosile: 'košili nebo vestu', svetry: 'svetr nebo rolák', mikiny: 'mikinu', kratke: 'krátké šaty', midi: 'šaty po kolena', dlouhe: 'dlouhé šaty', overaly: 'overal', kalhoty: 'kalhoty', dziny: 'džíny', kratasy: 'kraťasy', suknek: 'krátkou sukni', sukned: 'delší sukni', saka: 'sako', bundy: 'bundu', svetriky: 'svetřík', kabaty: 'kabát', prehozy: 'vestu nebo přehoz', tenisky: 'tenisky', lodicky: 'balerínky nebo lodičky', kozacky: 'kozačky', sandalky: 'sandály nebo pantofle', klobouky: 'klobouk', cepice: 'čepici', celenky: 'čelenku nebo šátek', satky: 'šálu nebo mašli', kabelky: 'kabelku' };
 const hlavni = s => HLAVNI.filter(k => s[k]).map(k => VECI[s[k]]);
 export const PRANI = {
   barva: { text: h => `Hlavně něco ${RODINY[h]}`, ok: (h, s) => hlavni(s).some(v => v.rodina === h || v.rodina2 === h && v.vzor) },
@@ -21,6 +23,7 @@ export const PRANI = {
   vzor: { text: h => `Miluju ${VZORY_CO[h]}`, ok: (h, s) => sady2veci(s).some(v => v.vzor === h) },
   styl: { text: h => `Ať je to ${STYLY[h]}, aspoň tři kousky`, ok: (h, s) => sady2veci(s).filter(v => v.styl.includes(h)).length >= 3 },
   kus: { text: h => KUSY[h][0], ok: (h, s) => KUSY[h][1](s) },
+  druh: { text: h => `Chci ${DRUH_CO[h]}`, ok: (h, s) => sady2veci(s).some(v => v.druh === h) },
   doplnky: { text: h => `Aspoň ${h === 3 ? 'tři' : 'čtyři'} doplňky`, ok: (h, s) => DOPLNKY.filter(k => s[k]).length >= h },
 };
 export const splneno = (p, s) => PRANI[p.d].ok(p.h, s), textPrani = p => PRANI[p.d].text(p.h);
@@ -28,12 +31,13 @@ export const splneno = (p, s) => PRANI[p.d].ok(p.h, s), textPrani = p => PRANI[p
 export function prani(tema, mam, kolo) {
   const V = mam.map(i => VECI[i]), H = V.filter(v => HLAVNI.includes(v.slot)), poc = (a, f) => { const m = {}; for (const x of a) for (const k of f(x)) if (k) m[k] = (m[k] || 0) + 1; return m; };
   const bar = Object.entries(poc(H, v => [v.rodina])).filter(x => x[1] >= 3).map(x => x[0]), vz = Object.keys(poc(V, v => [v.vzor])), st = Object.entries(poc(V, v => [...v.styl])).filter(x => x[1] >= 8 && x[1] < V.length * .5).map(x => x[0]);
-  const ma = k => V.some(v => v.slot === k), kusy = Object.keys(KUSY).filter(k => ['sukne', 'kalhoty'].includes(k) ? V.some(v => v.slot === 'spodek' && SUKNE.test(v.model) === (k === 'sukne')) : ma(k)).filter(k => k !== 'kalhoty' || H.filter(v => v.slot === 'spodek').length > 3);
+  const dr = Object.entries(poc(V, v => [v.druh])).filter(x => x[1] >= 5 && DRUH_CO[x[0]]).map(x => x[0]), ma = k => V.some(v => v.slot === k), kusy = Object.keys(KUSY).filter(k => ['sukne', 'kalhoty'].includes(k) ? V.some(v => v.slot === 'spodek' && SUKNE.test(v.model) === (k === 'sukne')) : ma(k)).filter(k => k !== 'kalhoty' || H.filter(v => v.slot === 'spodek').length > 3);
   for (let i = 0; i < 60; i++) {
     const A = michej([bar.length && { d: 'barva', h: vyber(bar) }, vz.length && Math.random() < .55 && { d: 'vzor', h: vyber(vz) }, st.length && { d: 'styl', h: vyber(st) }].filter(Boolean)).slice(0, 1);
-    const B = michej([kusy.length && { d: 'kus', h: vyber(kusy) }, kusy.length && { d: 'kus', h: vyber(kusy) }, { d: 'doplnky', h: kolo > 4 && Math.random() < .5 ? 4 : 3 }, bar.length > 2 && { d: 'nechci', h: vyber(bar) }, st.length && { d: 'styl', h: vyber(st) }].filter(Boolean)).slice(0, 2), P = [...A, ...B];
+    const B = michej([kusy.length && { d: 'kus', h: vyber(kusy) }, dr.length && { d: 'druh', h: vyber(dr) }, dr.length && { d: 'druh', h: vyber(dr) }, { d: 'doplnky', h: kolo > 4 && Math.random() < .5 ? 4 : 3 }, bar.length > 2 && { d: 'nechci', h: vyber(bar) }, st.length && { d: 'styl', h: vyber(st) }].filter(Boolean)).slice(0, 2), P = [...A, ...B];
     if (new Set(P.map(p => p.d + p.h)).size < 3 || (P.some(p => p.d === 'nechci') && P.some(p => p.d === 'barva' && P.some(q => q.d === 'nechci' && q.h === p.h)))) continue;
     if (P.filter(p => p.d === 'kus' && ['saty', 'sukne', 'kalhoty'].includes(p.h)).length > 1 || P.filter(p => p.d === 'styl').length > 1) continue;
+    if (P.some(p => p.d === 'druh') && P.some(p => p.d === 'kus' && ['saty', 'sukne', 'kalhoty', 'bunda'].includes(p.h)) || P.filter(p => p.d === 'druh').length > 1) continue;
     if (P.some(p => p.d === 'kus' && p.h === 'nohy') && P.some(p => p.d === 'kus' && ['kalhoty'].includes(p.h))) continue;
     for (let k = 0; k < 400; k++) { const s = nahodny(tema, mam, true); if (P.every(p => splneno(p, s))) return P; }
   }

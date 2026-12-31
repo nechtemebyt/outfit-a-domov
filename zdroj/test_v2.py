@@ -12,7 +12,7 @@ def run(name,vp,mobile):
         b,pg=stranka(p,vp,mobile); pg.goto(U+'index.html'); pg.wait_for_selector('#hrat',timeout=120000); n=[0]
         def shot(k): pg.wait_for_timeout(700); pg.screenshot(path=f'/home/claude/hra/v_{name}_{n[0]:02d}_{k}.png'); n[0]+=1
         ov=lambda k:print(k,pg.evaluate("""()=>[...document.querySelectorAll('#ui *')].filter(e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);if(!r.width)return 0;const p=e.closest('.zalozky,.mrizka,.karty,.zaklist');if(p&&p!==e)return 0;return r.right>innerWidth+2||r.left<-2||r.bottom>innerHeight+2||(e.scrollWidth>e.clientWidth+3&&s.overflowX==='visible'&&e.clientWidth>0)}).slice(0,5).map(e=>e.tagName+'.'+e.className+' '+e.textContent.slice(0,30))"""))
-        shot('uvod'); pg.click('#hrat'); pg.wait_for_selector('.zak'); shot('zakazky'); ov('zakazky'); pg.wait_for_function('__hra.hotove',timeout=180000); pg.click('#zx'); pg.wait_for_timeout(1500); shot('studio'); ov('studio'); pg.click('#zak'); pg.click('.zak >> nth=0'); pg.wait_for_timeout(4000); shot('satna'); ov('satna')
+        shot('uvod'); pg.click('#hrat'); pg.wait_for_selector('.zak'); shot('zakazky'); ov('zakazky'); pg.click('#zx'); pg.wait_for_timeout(1500); shot('studio'); ov('studio'); pg.click('#zak'); pg.click('.zak >> nth=0'); pg.wait_for_timeout(4000); shot('satna'); ov('satna')
         for i in range(12):
             pg.click('#kostka')
             if pg.locator('.prani .ano').count()==3: break

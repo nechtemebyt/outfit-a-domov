@@ -8,6 +8,6 @@ Skripty čekají základ postavy z repozitářů `makehumancommunity/makehuman` 
 
 # Modely ve hře
 
-- `sestav.sh`: složí `_head.py` až `_tail.py` do `export_postava.py` a vyveze postavu a oblečení
+- `export_obleceni.py zaklad`: postava, vlasy a obličeje. `export_obleceni.py`: všechny střihy, `export_obleceni.py poncho,kimono`: jen vybrané (střihy jsou v `_head.py`, `_nove.py` a `_nove2.py`)
 - `export_mista.py`: místa přehlídek a studia, `export_lide.py`: publikum, `export_dum.py`: nábytek
 - `test_v2.py`: průchod celou hrou v prohlížeči (`d` počítač, `m` mobil na výšku, `l` mobil na šířku)
