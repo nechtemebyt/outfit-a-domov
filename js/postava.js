@@ -1,6 +1,6 @@
 // Postava: kostra, oblékání, pózy a animace
 import * as THREE from '../lib/three.module.min.js';
-import { model, material, objekt } from './modely.js';
+import { model, maModel, material, objekt } from './modely.js';
 import { VECI } from './veci.js';
 import { podstin } from './svet.js';
 
@@ -16,6 +16,13 @@ const POZY = {
   tleska: { a: [V(.36, -.9, .35), V(-.36, .22, .9), V(-.36, -.9, .35), V(.36, .22, .9)], h: [0, 0, .06], b: 0, n: [.02, -.02] },
 };
 const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v1 = new THREE.Vector3(), e1 = new THREE.Euler();
+// jak se kousky k sobě chovají
+const SUKNE = new Set(['pleat', 'mini', 'midi', 'tutu', 'tiered_mini', 'tiered_midi', 'pencil', 'aline', 'leather_skirt', 'sequin_skirt', 'maxi', 'hilo', 'circle']);
+const SIRE = { ballgown: .80, princess: .72, tutu: .55, circle: .34, hilo: .3, tiered_mini: .3, tiered_midi: .3, tiered_dress: .3, puffdress: .34, folkdress: .34, mermaid: .16, midi: .24, maxi: .26, sundress: .28, wrapdress: .26, gown: .28, offgown: .3, velvetgown: .28, greekgown: .26, haltermaxi: .28, nightgown: .28, pinafore: .24, feather_mini: .26, aline: .24, pleat: .2, santadress: .24, tennis: .22, culottes: .1, partysuit: .08 };
+const DLOUHE = new Set(['trench', 'longcoat', 'furcoat', 'robe', 'coat']), NOHAVICE = new Set(['jumpsuit', 'partysuit', 'onesie', 'dungarees', 'shortalls']), KRATKE = new Set(['shorts', 'hotshorts', 'shortalls', 'culottes']);
+const UZKE = new Set(['slim', 'jeans', 'leggings', 'joggers', 'onesie', 'dungarees']), SIROKE = new Set(['wide', 'flares', 'jumpsuit', 'partysuit', 'cargo']);
+const BOTY = { boots: .206, chunky: .206, kneeboots: .300, rainboots: .215, furboots: .160, ankleboots: .115, hightops: .100 };
+const PODTO = new Set(['dungarees', 'shortalls']), OTEVRENE = new Set(['hilo', 'wrapdress']);
 const ZAKLAD = { vrch: ['tank', { main: '#f4ece6' }], spodek: ['shorts', { main: '#e6dcd6' }] };
 
 export class Postava {
@@ -40,7 +47,7 @@ export class Postava {
     const vys = [];
     for (const p of model(id).parts) {
       const mat = material(p.m, barvy, { skin: true, ...volby });
-      const o = new THREE.SkinnedMesh(p.geo, mat); o.frustumCulled = false; o.castShadow = o.receiveShadow = true;
+      const o = new THREE.SkinnedMesh(p.geo, mat); o.frustumCulled = false; o.castShadow = o.receiveShadow = p.m.k !== 'tulle'; if (p.m.k === 'tulle') o.renderOrder = 1;
       this.sit.add(o); o.bind(this.kostra, new THREE.Matrix4()); this.casti.push(o); vys.push(o);
     }
     return vys;
@@ -49,43 +56,46 @@ export class Postava {
   oblec(vzhled, sady) {
     for (const o of this.casti) { this.sit.remove(o); if (o.userData.vlastniGeo) o.geometry.dispose(); }
     this.casti = []; if (this.taska) { this.sit.remove(this.taska); this.taska = null; }
-    this.vzhled = vzhled; this.sady = { ...sady };
+    this.vzhled = vzhled; this.puvodni = sady; this.sady = { ...sady };
     const kuze = { kuze: vzhled.plet }, maska = new Set(), S = this.sady;
-    const obl = {}; for (const s in S) if (S[s]) obl[s] = [VECI[S[s]].model, VECI[S[s]].barvy];
+    const obl = {}; for (const s in S) if (S[s] && VECI[S[s]] && maModel(VECI[S[s]].model)) obl[s] = [VECI[S[s]].model, VECI[S[s]].barvy];
     if (!obl.saty) { obl.vrch ??= ZAKLAD.vrch; obl.spodek ??= ZAKLAD.spodek; }
-    const sukne = !!obl.spodek && ['pleat', 'mini', 'midi'].includes(obl.spodek[0]);
+    const sp = obl.spodek?.[0], st = obl.saty?.[0], bu = obl.bunda?.[0], bo = obl.boty?.[0], sukne = SUKNE.has(sp), dolni = sp || st, sirka = SIRE[dolni] || 0, dlouha = DLOUHE.has(bu);
+    if (obl.nohy && !(sukne || KRATKE.has(dolni) || (st && !NOHAVICE.has(st)))) delete obl.nohy;
+    if (PODTO.has(st)) obl.pod = ['tee', { main: '#fffaf3' }];
+    const skirt = sukne || (st && !NOHAVICE.has(st)), dira = skirt && maModel(dolni) ? [this._lem(dolni) + (OTEVRENE.has(dolni) ? .16 : .035), this.pas + .012] : null;
     for (const s in obl) {
-      const [id, b] = obl[s];
-      if (s === 'taska') { this.taska = objekt(id, b); this.taska.position.set(0, 0, 0); this.sit.add(this.taska); continue; }
-      const upr = (s === 'vrch' && (sukne || obl.bunda)) || (s === 'saty' && obl.bunda) || (s === 'spodek' && sukne && obl.bunda);
+      const [id, b] = obl[s]; if (!maModel(id)) continue;
+      if (!model(id).parts[0].geo.attributes.skinIndex) { this.taska = objekt(id, b); this.sit.add(this.taska); continue; }
+      const horni = s === 'vrch' || s === 'saty', upr = (s === 'vrch' && sukne) || (horni && bu) || (bu && (s === 'spodek' || s === 'saty')) || (BOTY[bo] && (s === 'spodek' || s === 'saty') && !sukne) || (s === 'boty' && SIROKE.has(dolni)) || s === 'nohy' || (s === 'krk' && bu) || s === 'pod' || s === 'spodek';
       const ms = this._pridej(id, b, upr ? { vlastni: true } : {});
-      for (const o of ms) o.userData.slot = s;
       if (upr) for (const o of ms) {
-        const U = o.material.userData.U;
-        if (s === 'vrch' && sukne) U.cut.value = this.pas - .012;
-        if (obl.bunda) U.shr.value = s === 'spodek' ? .012 : .0085;
+        const U = o.material.userData.U; U.pas.value = this.pas; if (s === 'pod') { U.shr.value = .012; U.cut.value = this.pas - .01; }
+        if (s === 'vrch' && sukne && id !== 'peplum') U.cut.value = this.pas - .006;  if (s === 'nohy' && dira) U.dira.value.set(dira[0], 9); if (s === 'spodek' && !sukne) U.shr.value = .008;
+        if (bu) { if (horni) { U.shr.value = .0055; if (bu !== 'bolero') U.ruk.value = .42; } if (s === 'spodek') U.shr.value = sukne ? .010 : .007; if (id === 'nightgown') U.pas.value = this.pas + .20; if (dlouha && (sukne || (s === 'saty' && !NOHAVICE.has(id)))) U.uz.value = sirka > .5 ? .50 : sirka > .2 ? .70 : .84; }
+        if (BOTY[bo] && UZKE.has(id)) U.cut.value = BOTY[bo]; if (s === 'boty') U.max.value = .10;
       }
-      maska.add(id);
+      if (id !== 'tights') maska.add(id);
+      if (s === 'krk' && bu) for (const o of ms) o.material.userData.U.pred.value = .02;
     }
-    if (obl.boty?.[0] === 'boots' && obl.spodek?.[0] === 'slim') for (const o of this.casti) if (o.userData.slot === 'spodek') { o.material = material(model('slim').parts[0].m, obl.spodek[1], { skin: true, vlastni: true }); o.material.userData.U.cut.value = .206; }
-    this.siroka = sukne || (obl.saty && obl.saty[0] !== 'jumpsuit');
+    this.siroka = sukne || (st && !NOHAVICE.has(st)) ? Math.max(.15, sirka) : sirka;
     const bl = vzhled.barvaVlasu;
     this._pridej('hair_' + vzhled.vlasy, {}, { vlasy: bl });
     this._pridej('face_' + (vzhled.oblicej || 'usmev'), { brow: '#' + new THREE.Color(bl).multiplyScalar(.5).getHexString() }, kuze);
     // tělo: schovat plošky zakryté oblečením
-    const p = model('body').parts[0], src = p.geo.index.array, bity = this.M.bits; let m = 0;
-    maska.forEach(id => { const i = bity.indexOf(id); if (i >= 0) m |= 1 << i; });
-    const nove = []; for (let i = 0; i < p.fm.length; i++) if (!(p.fm[i] & m)) nove.push(src[i * 3], src[i * 3 + 1], src[i * 3 + 2]);
+    const p = model('body').parts[0], src = p.geo.index.array, pryc = new Set(); maska.forEach(id => (this.M.skryj[id] || []).forEach(x => pryc.add(x)));
+    const nove = []; for (let i = 0; i < p.fm.length; i++) if (!pryc.has(p.fm[i])) nove.push(src[i * 3], src[i * 3 + 1], src[i * 3 + 2]);
     const g = new THREE.BufferGeometry(); for (const a in p.geo.attributes) g.setAttribute(a, p.geo.attributes[a]); g.setIndex(nove);
-    const o = new THREE.SkinnedMesh(g, material(p.m, {}, { skin: true, ...kuze })); o.frustumCulled = false; o.castShadow = o.receiveShadow = true; o.userData.vlastniGeo = true;
+    const o = new THREE.SkinnedMesh(g, material(p.m, {}, { skin: true, vlastni: !!dira, ...kuze })); if (dira) o.material.userData.U.dira.value.set(...dira); o.frustumCulled = false; o.castShadow = o.receiveShadow = true; o.userData.vlastniGeo = true;
     this.sit.add(o); o.bind(this.kostra, new THREE.Matrix4()); this.casti.push(o);
   }
+  _lem(id) { let m = 9; for (const p of model(id).parts) { if (p.m.k === 'tulle' && id !== 'tutu') continue; if (!p.geo.boundingBox) p.geo.computeBoundingBox(); m = Math.min(m, p.geo.boundingBox.min.y); } return m; }
   poskoc() { this.skok = 1; }
   tik(dt) {
     this.t += dt; const t = this.t, K = this.kosti, P = POZY[this.poza] || POZY.stoj, w = this.chuze, f = 1 - Math.exp(-dt * 9), krok = Math.sin(t * 7.2) * w;
     const aim = (s, i) => {
       const x = s === 'l' ? 1 : -1; let a = P.a[i], b = P.a[i + 1];
-      v1.copy(a); if (this.siroka && a.y < -.9 && Math.abs(a.x) < .4) v1.x += x * .15; v1.z += krok * .42 * -x; v1.y += Math.sin(t * 1.7 + x) * .012; v1.normalize();
+      v1.copy(a); if (this.siroka && a.y < -.9 && Math.abs(a.x) < .4) v1.x += x * this.siroka; v1.z += krok * .42 * -x; v1.y += Math.sin(t * 1.7 + x) * .012; v1.normalize();
       q1.setFromUnitVectors(this.klid['arm_' + s], v1); K['arm_' + s].quaternion.slerp(q1, f);
       v1.copy(b);
       if (this.poza === 'mava' && s === 'r') { v1.x += Math.sin(t * 9) * .32; v1.normalize(); }

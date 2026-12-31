@@ -4,13 +4,16 @@ Prohlížečová 3D hra o oblékání a zařizování domova. Funguje na počít
 
 ![Hra](koncepty/hra.jpg)
 
+**[Hrát v prohlížeči](https://nechtemebyt.github.io/outfit-a-domov/)**
+
 ## Jak se hraje
 
-1. **Zakázka.** Vybereš si jednu ze tří zákaznic a její téma, třeba „První den na vysoké“.
-2. **Šatník.** Oblékneš ji podle zadaných stylů. Kousky si můžeš vyzkoušet a za mince koupit.
-3. **Přehlídka.** Outfit se porovná se dvěma soupeřkami řízenými počítačem. Hodnotí se téma, barvy, doplňky a originalita.
-4. **Odměna.** Mince na oblečení, hvězdy na domov a nově odemčené kousky.
-5. **Domov.** Za hvězdy zařizuješ obývák a pak ložnici. U každého místa je na výběr ze 3 až 4 variant a kdykoli je můžeš vyměnit zdarma.
+1. **Zakázka.** Vybereš příležitost: maturitní ples, večírek, piknik, pyžamová párty… Celkem jich je 14 a postupně se otevírají.
+2. **Šatník.** Každá příležitost má vlastní kolekci o 50 až 70 kouscích, dohromady přes 800. Zákaznice má tři přání a hned vidíš, která už jsou splněná.
+3. **Přehlídka.** Každá příležitost má svoje místo: plesový sál, klub, zasněžené náměstí, pláž. Publikum roste s počtem fanoušků.
+4. **Odměna.** Mince, noví fanoušci a dárek: vybereš si jeden ze tří balíčků do kolekce.
+5. **Studio.** Začínáš v garáži a přes krámek, butik a ateliér se dostaneš až k módnímu domu.
+6. **Domov.** Za mince zařizuješ obývák a ložnici.
 
 Postup se ukládá sám v prohlížeči.
 
@@ -28,11 +31,15 @@ Pak otevři `http://localhost:8000`.
 
 | Soubor | Obsah |
 |---|---|
-| `js/veci.js` | oblečení, témata, zákaznice, nábytek a ceny (tady se nejsnáz přidává obsah) |
-| `js/pravidla.js` | bodování a soupeřky |
+| `js/satnik.js` | všechny šatníky, jeden řádek = jeden střih a jeho barvy (tady se nejsnáz přidává oblečení) |
+| `js/veci.js` | příležitosti, úrovně studia, zákaznice a barvy |
+| `js/pokoje.js` | nábytek a pokoje |
+| `js/pravidla.js` | přání, bodování, soupeřky, dárky a cíle |
 | `js/hra.js` | obrazovky, ovládání a ukládání |
 | `js/postava.js` | kostra, oblékání, pózy a animace |
-| `js/svet.js` | scény, světla a kamera |
+| `js/svet.js` | scény, publikum a kamera |
+| `js/prostredi.js` | barvy, světla a počasí jednotlivých míst |
+| `js/efekty.js` | kontaktní stíny, záře a rozostření |
 | `js/modely.js` | načítání modelů a materiály |
 | `data/` | hotové 3D modely |
 | `zdroj/` | skripty pro Blender, ze kterých modely vznikly, a testy |
@@ -40,7 +47,7 @@ Pak otevři `http://localhost:8000`.
 
 ## Licence použitých částí
 
-Základ postavy pochází z projektu MakeHuman (CC0). Oblečení, vlasy, nábytek a místnosti jsou vlastní. Vykreslování zajišťuje knihovna three.js (MIT).
+Základ postavy pochází z projektu MakeHuman (CC0). Oblečení, vlasy, nábytek, místa a publikum jsou vlastní. Vykreslování zajišťuje knihovna three.js (MIT).
 
 ## Grafické návrhy
 

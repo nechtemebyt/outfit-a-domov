@@ -352,6 +352,16 @@ class Girl:
                     t=k/6; d=d0.slerp(B,t) if d0.angle(B)<3 else d0; p.append(E(d,.985+.06*min(1,t*3)+.03*math.sin(t*3.1)*vol+rnd.uniform(-.006,.006)))
                 lock(p,.0105,lambda t:.3+1.1*math.sin(math.pi*min(1,t*.75+.05)),mats[rnd.randrange(4)])
             bp=E(B,1.28 if kind=='bun' else 1.1)
+            if g.face:
+                v=[];q=[];nn=36
+                for i in range(nn//2+1):
+                    aa=-math.pi/2+math.pi*i/(nn//2)
+                    for j in range(nn): b=2*math.pi*j/nn; v.append(Vector((math.cos(aa)*math.cos(b),math.cos(aa)*math.sin(b),math.sin(aa))))
+                for i in range(nn//2):
+                    for j in range(nn):
+                        f=(i*nn+j,i*nn+(j+1)%nn,(i+1)*nn+(j+1)%nn,(i+1)*nn+j); c=sum((v[k] for k in f),Vector())/4
+                        if c.y>.02-.95*max(0,c.z) and c.z>-.62: q.append(f)
+                us=sorted({k for f in q for k in f}); mp={k:i for i,k in enumerate(us)}; mesh([H@E(v[k],1.035) for k in us],[[mp[k] for k in f] for f in q],mats[1])
             if kind=='bun':
                 for i in range(26):
                     ax=Vector((rnd.gauss(0,1),rnd.gauss(0,1),rnd.gauss(0,1))).normalized(); u=ax.orthogonal().normalized(); w=ax.cross(u); R=.043*vol; a0=rnd.random()*6
@@ -454,6 +464,12 @@ class Girl:
         o=mesh(v,q,mat); ul=o.data.uv_layers.new(); ul.data.foreach_set('uv',[x for f in uv for c in f for x in c])
         s=o.modifiers.new('so','SOLIDIFY'); s.thickness=.004; g.hide.append(lambda c:max(z1+(.05 if S.get('exp') else .12),-.36 if S.get('exp') else -.12)<c.z<z0-.015 and abs(c.x)<.21); return o
     def belt(g,mat,z=.125,r=.012,buckle=None):
+        if S.get('exp'):
+            g._belt=True; w=ell(g.h,z); n=72; hh=max(.013,min(.024,r*1.7)); R=[]
+            for dz,o in((-hh,.012),(-hh*.92,.0215),(-hh*.6,.0245),(hh*.6,.0245),(hh*.92,.0215),(hh,.012)): R.append([g.h.pt('pelvis',((w[0]+o)*math.cos(a),w[2]+(w[1]+o*1.15)*math.sin(a),z+dz)) for a in[2*math.pi*k/n for k in range(n)]])
+            mesh([p for r_ in R for p in r_],[(i*n+j,i*n+(j+1)%n,(i+1)*n+(j+1)%n,(i+1)*n+j) for i in range(5) for j in range(n)],mat)
+            if buckle: p=g.h.pt('pelvis',(0,w[2]-w[1]-.031,z)); box(p,(.044,.012,hh*2.15),buckle,.004); box(p+Vector((0,-.004,0)),(.026,.010,hh*1.15),mat,.003)
+            return
         w=ell(g.h,z); n=40; tube([g.h.pt('pelvis',((w[0]+.007)*math.cos(a),w[2]+(w[1]+.009)*math.sin(a),z)) for a in[2*math.pi*k/n for k in range(n)]],r,mat,cyclic=True)
         if buckle: p=g.h.pt('pelvis',(0,w[2]-w[1]-.034,z)); box(p,(.035,.01,.03),buckle,.004)
     def shoes(g,mat,sole=None,kind='low',sock=None):

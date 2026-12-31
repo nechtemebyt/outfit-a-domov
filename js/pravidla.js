@@ -1,61 +1,97 @@
-// Bodování outfitů a soupeřky
-import { VECI, TEMATA, ZAKAZNICE } from './veci.js';
+// Přání zákaznic, bodování outfitů, soupeřky, zakázky a cíle
+import { VECI, KOLEKCE, TEMATA, ZAKAZNICE, STYLY, RODINY, VZORY_CO } from './veci.js';
 
-const VAHA = { saty: 3, vrch: 1.5, spodek: 1.5, bunda: 1.4, boty: 1, taska: .7, hlava: .7, krk: .6, oci: .5, usi: .4 };
-const omez = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const omez = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), vyber = a => a[Math.floor(Math.random() * a.length)], michej = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]);
+const HLAVNI = ['saty', 'vrch', 'spodek', 'bunda'], DOPLNKY = ['taska', 'hlava', 'krk', 'oci', 'usi', 'ruce', 'nohy'];
+export const sady2veci = sady => Object.values(sady).filter(i => i && VECI[i]).map(i => VECI[i]);
+export const oblecena = sady => !!(sady.saty || (sady.vrch && sady.spodek));
+
+// ---------------------------------------------------------------- přání
+// Každé přání je {d: druh, h: hodnota}. Ukládá se do zakázky, proto jen prostá data.
+const KUSY = {
+  saty: ['Chci šaty nebo overal', s => !!s.saty], sukne: ['Určitě sukni', s => !!s.spodek && SUKNE.test(VECI[s.spodek].model)], kalhoty: ['Radši kalhoty než sukni', s => !!s.spodek && !SUKNE.test(VECI[s.spodek].model)],
+  bunda: ['Něco přes ramena, ať mi není zima', s => !!s.bunda], hlava: ['Něco na hlavu', s => !!s.hlava], oci: ['K tomu brýle', s => !!s.oci], krk: ['Něco kolem krku', s => !!s.krk], taska: ['Něco do ruky', s => !!s.taska],
+  nohy: ['Punčochy nebo ponožky', s => !!s.nohy], ruce: ['Něco na ruce', s => !!s.ruce], usi: ['Náušnice', s => !!s.usi],
+};
+export const SUKNE = /pleat|mini$|midi|tutu|pencil|aline|leather_skirt|sequin_skirt|maxi$|hilo|circle/;
+const hlavni = s => HLAVNI.filter(k => s[k]).map(k => VECI[s[k]]);
+export const PRANI = {
+  barva: { text: h => `Hlavně něco ${RODINY[h]}`, ok: (h, s) => hlavni(s).some(v => v.rodina === h || v.rodina2 === h && v.vzor) },
+  nechci: { text: h => `Jen prosím nic ${RODINY[h]}`, ok: (h, s) => oblecena(s) && !sady2veci(s).some(v => v.rodina === h) },
+  vzor: { text: h => `Miluju ${VZORY_CO[h]}`, ok: (h, s) => sady2veci(s).some(v => v.vzor === h) },
+  styl: { text: h => `Ať je to ${STYLY[h]}, aspoň tři kousky`, ok: (h, s) => sady2veci(s).filter(v => v.styl.includes(h)).length >= 3 },
+  kus: { text: h => KUSY[h][0], ok: (h, s) => KUSY[h][1](s) },
+  doplnky: { text: h => `Aspoň ${h === 3 ? 'tři' : 'čtyři'} doplňky`, ok: (h, s) => DOPLNKY.filter(k => s[k]).length >= h },
+};
+export const splneno = (p, s) => PRANI[p.d].ok(p.h, s), textPrani = p => PRANI[p.d].text(p.h);
+/** Vymyslí tři přání, která jdou splnit z toho, co hráč v šatníku opravdu má (a dohromady). */
+export function prani(tema, mam, kolo) {
+  const V = mam.map(i => VECI[i]), H = V.filter(v => HLAVNI.includes(v.slot)), poc = (a, f) => { const m = {}; for (const x of a) for (const k of f(x)) if (k) m[k] = (m[k] || 0) + 1; return m; };
+  const bar = Object.entries(poc(H, v => [v.rodina])).filter(x => x[1] >= 3).map(x => x[0]), vz = Object.keys(poc(V, v => [v.vzor])), st = Object.entries(poc(V, v => [...v.styl])).filter(x => x[1] >= 8 && x[1] < V.length * .5).map(x => x[0]);
+  const ma = k => V.some(v => v.slot === k), kusy = Object.keys(KUSY).filter(k => ['sukne', 'kalhoty'].includes(k) ? V.some(v => v.slot === 'spodek' && SUKNE.test(v.model) === (k === 'sukne')) : ma(k)).filter(k => k !== 'kalhoty' || H.filter(v => v.slot === 'spodek').length > 3);
+  for (let i = 0; i < 60; i++) {
+    const A = michej([bar.length && { d: 'barva', h: vyber(bar) }, vz.length && Math.random() < .55 && { d: 'vzor', h: vyber(vz) }, st.length && { d: 'styl', h: vyber(st) }].filter(Boolean)).slice(0, 1);
+    const B = michej([kusy.length && { d: 'kus', h: vyber(kusy) }, kusy.length && { d: 'kus', h: vyber(kusy) }, { d: 'doplnky', h: kolo > 4 && Math.random() < .5 ? 4 : 3 }, bar.length > 2 && { d: 'nechci', h: vyber(bar) }, st.length && { d: 'styl', h: vyber(st) }].filter(Boolean)).slice(0, 2), P = [...A, ...B];
+    if (new Set(P.map(p => p.d + p.h)).size < 3 || (P.some(p => p.d === 'nechci') && P.some(p => p.d === 'barva' && P.some(q => q.d === 'nechci' && q.h === p.h)))) continue;
+    if (P.filter(p => p.d === 'kus' && ['saty', 'sukne', 'kalhoty'].includes(p.h)).length > 1 || P.filter(p => p.d === 'styl').length > 1) continue;
+    if (P.some(p => p.d === 'kus' && p.h === 'nohy') && P.some(p => p.d === 'kus' && ['kalhoty'].includes(p.h))) continue;
+    for (let k = 0; k < 400; k++) { const s = nahodny(tema, mam, true); if (P.every(p => splneno(p, s))) return P; }
+  }
+  return [{ d: 'doplnky', h: 3 }, { d: 'kus', h: ma('hlava') ? 'hlava' : 'taska' }, { d: 'barva', h: bar[0] || 'svetla' }];
+}
+
+// ---------------------------------------------------------------- hodnocení
 function hsl(hex) {
   const n = parseInt(hex.slice(1), 16), r = (n >> 16) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255, M = Math.max(r, g, b), m = Math.min(r, g, b), l = (M + m) / 2, d = M - m;
   if (!d) return [0, 0, l]; const s = d / (1 - Math.abs(2 * l - 1)), h = M === r ? (g - b) / d % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4; return [(h * 60 + 360) % 360, s, l];
 }
-export function barvaVeci(v) { const b = v.barvy.main; return hsl(Array.isArray(b) ? b[0] : b); }
-const neutralni = ([h, s, l]) => l > .90 || l < .26 || s < .22 || (h > 18 && h < 48 && s < .75 && l > .8) || (h > 14 && h < 40 && l < .5);
-const rodina = ([h]) => h < 18 || h >= 340 ? 'cervena' : h < 45 ? 'oranzova' : h < 70 ? 'zluta' : h < 170 ? 'zelena' : h < 200 ? 'tyrkys' : h < 245 ? 'modra' : h < 290 ? 'fialova' : 'ruzova';
-const NALADA = {
-  pastel: ([, s, l]) => l > .68 ? 1 : l > .55 ? .55 : .15,
-  tmave: ([, , l]) => l < .36 ? 1 : l < .5 ? .6 : l > .85 ? .35 : .2,
-  teple: ([h, s, l]) => (h < 50 || h > 335) && s > .25 ? 1 : l > .85 || l < .28 ? .6 : .2,
-  vyrazne: ([, s, l]) => s > .5 && l > .28 && l < .72 ? 1 : l < .28 || l > .9 ? .5 : .4,
-  neutral: c => neutralni(c) ? 1 : c[1] < .45 || (c[0] > 195 && c[0] < 235) ? .85 : .3,
-};
-export function ohodnot(sady, tema, historie = [], nahoda = null) {
-  const V = Object.values(sady).filter(Boolean).map(id => VECI[id]);
-  let a = 0, w = 0, n = 0; const B = [];
-  for (const v of V) {
-    const q = VAHA[v.slot]; let s = .30; for (const k of v.styl) s += (tema.chce[k] || 0) - (tema.nechce.includes(k) ? .45 : 0);
-    a += omez(s) * q; w += q; const c = barvaVeci(v); B.push(c); n += NALADA[tema.barvy](c) * q;
-  }
-  const zakl = (sady.saty ? 1 : (sady.vrch ? .5 : 0) + (sady.spodek ? .5 : 0)) * (sady.boty ? 1 : .8);
-  const fam = new Set(B.filter(c => !neutralni(c)).map(rodina)).size, lad = [1, 1, .95, .7, .45][Math.min(4, fam)];
-  const dopl = ['taska', 'hlava', 'krk', 'oci', 'usi'].filter(k => sady[k]).length;
-  const nove = V.length ? V.filter(v => !historie.includes(v.id)).length / V.length : 0;
-  const r = {
-    tema: w ? 5 * (a / w) * zakl : 0, barvy: w ? 5 * (.5 * lad + .5 * n / w) * zakl : 0,
-    doplnky: [1, 2.6, 4, 5, 4.8, 4.2][dopl], original: nahoda === null ? 2.4 + 2.6 * nove : nahoda,
-  };
-  r.celkem = r.tema * .46 + r.barvy * .24 + r.doplnky * .15 + r.original * .15;
-  for (const k in r) r[k] = Math.round(omez(r[k], 0, 5) * 10) / 10;
-  return r;
+const NEUTRAL = new Set(['svetla', 'hneda', 'cerna', 'leskla', 'seda']), VAHA = { saty: 3, vrch: 1.5, spodek: 1.5, bunda: 1.5, boty: 1, nohy: .6 };
+/** Jak spolu barvy ladí: jedna až dvě výrazné rodiny jsou nejlepší, blízké odstíny nevadí. */
+function ladeni(V) {
+  const W = {}; for (const v of V) if (!NEUTRAL.has(v.rodina)) W[v.rodina] = (W[v.rodina] || 0) + (VAHA[v.slot] || .5);
+  const R = Object.entries(W).filter(x => x[1] >= .6).map(x => x[0]), n = R.length; if (n < 2) return n ? 5 : 4.4; if (n > 3) return 2.4;
+  const B = V.filter(v => R.includes(v.rodina) && HLAVNI.includes(v.slot)).map(v => hsl(Array.isArray(v.barvy.main) ? v.barvy.main[0] : v.barvy.main)); let sp = 0;
+  for (const a of B) for (const b of B) { const d = Math.abs(a[0] - b[0]), h = Math.min(d, 360 - d); if (h > 65 && h < 140 && a[1] > .5 && b[1] > .5) sp = 1; }
+  return (n === 2 ? 5 : 3.8) - sp * .7;
 }
-const vyber = a => a[Math.floor(Math.random() * a.length)];
-function nahodny() {
-  const po = {}; for (const v of Object.values(VECI)) (po[v.slot] ??= []).push(v.id); const s = {};
-  if (Math.random() < .4) s.saty = vyber(po.saty); else { s.vrch = vyber(po.vrch); s.spodek = vyber(po.spodek); }
-  if (Math.random() < .35) s.bunda = vyber(po.bunda); s.boty = vyber(po.boty);
-  for (const k of ['taska', 'hlava', 'krk', 'oci', 'usi']) if (Math.random() < .4) s[k] = vyber(po[k]);
-  return s;
+export function ohodnot(sady, zak, historie = [], nahoda = null) {
+  const V = sady2veci(sady), P = zak.prani || [], spl = P.map(p => splneno(p, sady)), hot = oblecena(sady), nd = DOPLNKY.filter(k => sady[k]).length, nove = V.length ? V.filter(v => !historie.includes(v.id)).length / V.length : 0, lux = V.filter(v => v.darek).length;
+  const r = { prani: P.length ? 1.4 + 3.6 * spl.filter(Boolean).length / P.length : 4, barvy: ladeni(V), doplnky: [1, 2.4, 3.6, 4.6, 5, 5, 4.6, 4.2][nd], original: nahoda ?? 2.2 + 2.2 * nove + Math.min(.6, lux * .3) };
+  if (!sady.boty) { r.barvy -= .9; r.doplnky -= .6; } if (!hot) for (const k in r) r[k] *= .45;
+  r.celkem = r.prani * .48 + r.barvy * .2 + r.doplnky * .16 + r.original * .16;
+  for (const k in r) r[k] = Math.round(omez(r[k], 0, 5) * 10) / 10; r.spl = spl; r.lux = lux; return r;
 }
-export function soupelky(tema, kolo, krome, moje = {}) {
-  const lide = ZAKAZNICE.filter(z => z.jmeno !== krome).sort(() => Math.random() - .5).slice(0, 2), z = 2.75 + Math.min(1.45, kolo * .085);
-  const pouzite = new Set([moje.saty, moje.vrch, moje.bunda]); // ať nemají dvě totéž
+export function nahodny(tema, z = KOLEKCE[tema], plny = false) {
+  const po = {}; for (const i of z) (po[VECI[i].slot] ??= []).push(i); const s = {}, q = plny ? .72 : .5;
+  if (po.saty && Math.random() < (po.saty.length > 9 ? .75 : .4) || !po.vrch) s.saty = vyber(po.saty); else { s.vrch = vyber(po.vrch); s.spodek = vyber(po.spodek); }
+  if (po.bunda && Math.random() < .4) s.bunda = vyber(po.bunda); s.boty = vyber(po.boty);
+  for (const k of DOPLNKY) if (po[k] && Math.random() < q * (k === 'nohy' ? .5 : 1)) s[k] = vyber(po[k]); return s;
+}
+export function soupelky(zak, kolo, uroven, moje = {}) {
+  const lide = michej(ZAKAZNICE.filter(z => z.jmeno !== zak.kdo)).slice(0, 2), z = 2.9 + Math.min(.55, kolo * .05) + uroven * .22, pouzite = new Set([moje.saty, moje.vrch, moje.bunda]);
   return lide.map((o, i) => {
-    const cil = omez(z + (i ? -.45 : .25) + (Math.random() - .5) * .6, 1.8, 4.6); let nej = null;
-    for (let k = 0; k < 90; k++) { const s = nahodny(); if ([s.saty, s.vrch, s.bunda].some(x => x && pouzite.has(x))) continue; const b = ohodnot(s, tema, [], 2.6 + Math.random() * 2), d = Math.abs(b.celkem - cil); if (!nej || d < nej.d) nej = { s, b, d }; }
-    pouzite.add(nej.s.saty).add(nej.s.vrch).add(nej.s.bunda);
-    return { osoba: o, sady: nej.s, body: nej.b };
+    const cil = omez(z + (i ? -.5 : .2) + (Math.random() - .5) * .6, 2, 4.65); let nej = null;
+    for (let k = 0; k < 140; k++) { const s = nahodny(zak.tema, undefined, true); if ([s.saty, s.vrch, s.bunda].some(x => x && pouzite.has(x))) continue; const b = ohodnot(s, zak, [], 2.6 + Math.random() * 2), d = Math.abs(b.celkem - cil); if (!nej || d < nej.d) nej = { s, b, d }; }
+    pouzite.add(nej.s.saty).add(nej.s.vrch).add(nej.s.bunda); return { osoba: o, sady: nej.s, body: nej.b };
   });
 }
-export function zakazky(kolo, posledni = []) {
-  if (kolo === 0) return [{ tema: 'skola', kdo: 'Klára' }, { tema: 'pohovor', kdo: 'Nela' }, { tema: 'gauc', kdo: 'Bára' }];
-  const t = TEMATA.filter(x => !posledni.includes(x.id)).sort(() => Math.random() - .5).slice(0, 3), l = [...ZAKAZNICE].sort(() => Math.random() - .5);
-  return t.map((x, i) => ({ tema: x.id, kdo: l[i].jmeno }));
+
+// ---------------------------------------------------------------- zakázky a dárky
+export const moje = (tema, darky) => KOLEKCE[tema].filter(i => !VECI[i].darek || darky[i]);
+/** Jedna zakázka pro každou otevřenou příležitost; dvě jsou „hvězdné“ (vyšší odměna). */
+export function zakazky(S) {
+  const T = TEMATA.filter(t => t.uroven <= S.uroven), lide = michej(ZAKAZNICE), hv = michej(T.filter(t => t.id !== S.posledni[0])).slice(0, T.length > 7 ? 3 : 2).map(t => t.id);
+  return T.map((t, i) => ({ tema: t.id, kdo: lide[i % lide.length].jmeno, prosba: Math.floor(Math.random() * t.prosby.length), prani: prani(t.id, moje(t.id, S.darky), S.kolo), hvezdna: hv.includes(t.id) }));
 }
+export function darky(tema, mamDarky) {
+  const z = michej(KOLEKCE[tema].filter(i => VECI[i].darek && !mamDarky[i])), r = []; while (z.length && r.length < 3) { const a = z.shift(), j = z.findIndex(x => VECI[x].slot !== VECI[a].slot); r.push(j >= 0 && z.length >= (3 - r.length) ? [a, z.splice(j, 1)[0]] : [a]); } return r;
+}
+
+// ---------------------------------------------------------------- cíle (tři najednou, po splnění přijde další)
+const tvarS = (n, a, b) => n === 1 ? a : b;
+export const CILE = {
+  prehlidka: { text: n => `Předveď ${n} ${n < 5 ? 'outfity' : 'outfitů'}`, n: [2, 3, 5] }, vyhra: { text: n => `Vyhraj ${n === 1 ? 'přehlídku' : n + ' ' + (n < 5 ? 'přehlídky' : 'přehlídek')}`, n: [1, 2, 4] }, prani: { text: n => `Splň všechna přání ${n}×`, n: [1, 2, 4] },
+  ruzne: { text: n => `Obleč ${n} různé příležitosti`, n: [2, 3, 4] }, hodnoceni: { text: n => `Získej hodnocení ${String(n).replace('.', ',')} nebo víc`, n: [4, 4.4, 4.7], max: 1 }, vzor: { text: n => `Předveď ${n} ${tvarS(n, 'kousek se vzorem', 'kousky se vzorem')}`, n: [2, 4, 4] },
+  fanousci: { text: n => `Získej ${n} nových fanoušků`, n: [60, 200, 600] }, domov: { text: n => `Kup ${n === 1 ? 'jednu věc' : n + ' věci'} do domova`, n: [1, 2, 3] }, doplnky: { text: n => `Dej jí ${n} doplňků najednou`, n: [5, 5, 6], max: 1 }, darek: { text: () => 'Použij kousek z dárku', n: [1, 1, 1] },
+};
+export function novyCil(maji, uroven) { const k = vyber(Object.keys(CILE).filter(x => !maji.includes(x))), i = Math.min(2, Math.floor((uroven + Math.random() * 1.2) / 1.6)); return { d: k, n: CILE[k].n[i], mam: 0, odmena: Math.round([60, 110, 200][i] * (1 + uroven * .35) / 10) * 10 }; }

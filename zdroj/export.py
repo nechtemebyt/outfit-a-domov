@@ -33,6 +33,12 @@ def grab(objs,occ=None,skin=False,floor=False,ao=.35):
         bl=None
         if 'tint' in me.attributes and o.get('bl'):
             c=np.empty(len(co)*4); me.attributes['tint'].data.foreach_get('color',c); c=c.reshape(-1,4)[:,:3]; s=np.array(lin('#e9ae8a')); d=np.array(lin('#f0706e'))-s; bl=np.clip(((c-s)@d)/(d@d),0,1)
+        if bl is None and skin and any(d.type=='SOLIDIFY' for d in o.modifiers):
+            from mathutils.kdtree import KDTree
+            bm=bmesh.new(); bm.from_mesh(o.data); be=[e for e in bm.edges if e.is_boundary]
+            if be:
+                pts=[p for e in be for p in (e.verts[0].co.copy(),(e.verts[0].co+e.verts[1].co)/2)]; kd=KDTree(len(pts)); [kd.insert(o.matrix_world@p,i) for i,p in enumerate(pts)]; kd.balance(); bl=np.array([max(0,1-kd.find(tuple(x))[2]/.034) for x in co])
+            bm.free()
         base_=len(TV); TV+=[tuple(x) for x in co]; TF+=[tuple(int(q)+base_ for q in vi[x]) for x in t.reshape(-1,3)]
         for m in set(mi):
             mt=o.material_slots[m].material if o.material_slots else None; key=mt['spec'] if mt else '{}'
@@ -67,7 +73,7 @@ def grab(objs,occ=None,skin=False,floor=False,ao=.35):
             W=np.concatenate([r[3] for r in R])[fi]; si=np.argsort(-W,1)[:,:4]; sw=np.take_along_axis(W,si,1); sw/=sw.sum(1)[:,None]; o['si']=si; o['sw']=sw
         out[key]=o
     return out
-def pack(models,fn):
+def pack(models,fn,quiet=False):
     """models:{id:{'parts':{key:arrays},'meta':..}}"""
     buf=bytearray(); man={}
     def put(a):
@@ -87,7 +93,7 @@ def pack(models,fn):
             e=dict(m=json.loads(key),n=n,lo=[round(float(x),5) for x in lo],sp=round(float(sp)/Q,9),p=put(d16([q[:,0],q[:,1],q[:,2]])),
                    nr=put(d8((np.round(o['nrm']*30)*4).astype(np.int64).T)),a=put(d8([np.round(np.clip(o['ao'],0,1)*31)*8])),i=put(d16([o['idx'].ravel()])),t=int(o['idx'].size))
             if o['bl'] is not None: e['b']=put(np.round(o['bl']*255).astype('u1'))
-            if 'si' in o: e['si']=put(d8(o['si'].T)); e['sw']=put(d8((np.round(o['sw']*63)*4).T))
+            if 'si' in o: e['si']=put(d8(o['si'].T)); e['sw']=put(d8((np.clip(np.round(o['sw']*255),0,255)).T))
             if 'fm' in o: e['fm']=put(o['fm'].astype('<u4'))
             L.append(e)
         man[k]=dict(parts=L,**meta)
